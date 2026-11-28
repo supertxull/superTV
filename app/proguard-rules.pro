@@ -1,0 +1,5 @@
+-dontobfuscate
+-keep class com.supertv.app.** { *; }
+-dontwarn org.conscrypt.**
+-dontwarn org.bouncycastle.**
+-dontwarn org.openjsse.**

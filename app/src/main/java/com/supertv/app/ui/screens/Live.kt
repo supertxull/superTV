@@ -1,0 +1,203 @@
+package com.supertv.app.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.TvOff
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.supertv.app.App
+import com.supertv.app.data.Cat
+import com.supertv.app.data.Channel
+import com.supertv.app.ui.Nav
+import com.supertv.app.ui.components.EmptyState
+import com.supertv.app.ui.components.LiveDot
+import com.supertv.app.ui.components.Logo
+import com.supertv.app.ui.components.Pill
+import com.supertv.app.ui.components.ProgressLine
+import com.supertv.app.ui.components.Ticker
+import com.supertv.app.ui.components.Toast
+import com.supertv.app.ui.components.TvCard
+import com.supertv.app.ui.theme.C
+import com.supertv.app.ui.theme.T
+import kotlinx.coroutines.delay
+import java.util.Date
+
+fun liveCategories(): List<Pair<String, String>> {
+    val v = App.channels.visible()
+    val present = v.map { it.category }.toSet()
+    val out = ArrayList<Pair<String, String>>()
+    out += Cat.FAVS to Cat.FAVS
+    out += Cat.RECENT to Cat.RECENT
+    out += Cat.ALL to Cat.ALL
+    Cat.ORDER.filter { it in present }.forEach { out += it to it }
+    App.channels.sources.filter { s -> v.any { s.id in it.sources } }.forEach { out += "src:${it.id}" to "Fuente · ${it.name}" }
+    return out
+}
+
+@Composable
+fun LiveScreen() {
+    val cats = liveCategories()
+    val cat = Nav.liveCategory
+    val list = App.channels.inCategory(cat)
+    var focusedId by remember { mutableStateOf(Nav.liveFocusId) }
+    val focused = list.firstOrNull { it.id == focusedId }
+    val restore = remember { FocusRequester() }
+    val restoreIndex = list.indexOfFirst { it.id == Nav.liveFocusId }
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = (restoreIndex - 3).coerceAtLeast(0))
+
+    // Vista previa: tras detenerse en un canal un momento, empieza a sonar (como TiviMate).
+    LaunchedEffect(focusedId) {
+        val c = focused ?: return@LaunchedEffect
+        delay(900)
+        App.player.playChannel(c)
+    }
+    LaunchedEffect(Nav.returnFocus, list.size) {
+        if (restoreIndex >= 0 && Nav.returnFocus > 0) {
+            delay(120); try { restore.requestFocus() } catch (_: Exception) { }
+        }
+    }
+
+    Row(Modifier.fillMaxSize().padding(start = 28.dp, end = 28.dp, top = 6.dp, bottom = 10.dp)) {
+        // Categorías
+        LazyColumn(Modifier.width(206.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(6.dp)) {
+            items(cats, key = { it.first }) { (id, label) ->
+                val sel = id == cat
+                val n = if (id == Cat.FAVS || id == Cat.RECENT || id == Cat.ALL || id.startsWith("src:")) null else App.channels.visible().count { it.category == id }
+                TvCard(
+                    onClick = { Nav.liveCategory = id }, onFocus = { Nav.liveCategory = id },
+                    modifier = Modifier.fillMaxWidth().height(40.dp), shape = RoundedCornerShape(10.dp), focusScale = 1.03f, glow = false,
+                    bg = if (sel) C.accentDeep else C.bg.copy(alpha = 0f), focusedBg = C.raised,
+                ) { f ->
+                    Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(label, style = T.title.copy(fontSize = 13.sp, color = if (f || sel) C.text else C.muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        if (n != null) Text("$n", style = T.small.copy(fontSize = 11.sp, color = C.dim))
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        // Canales
+        Box(Modifier.width(380.dp).fillMaxHeight()) {
+            if (list.isEmpty()) {
+                EmptyState(
+                    Icons.Rounded.TvOff,
+                    if (cat == Cat.FAVS) "Aún no tienes favoritos" else if (App.channels.loading) "Cargando canales…" else "Nada por aquí",
+                    if (cat == Cat.FAVS) "En cualquier canal, mantén pulsado OK (o la tecla MENÚ) para añadirlo a favoritos." else "Prueba con otra categoría.",
+                )
+            } else LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(5.dp), contentPadding = PaddingValues(6.dp)) {
+                itemsIndexed(list, key = { _, c -> c.id }) { i, c ->
+                    ChannelRow(
+                        c, focusRequester = if (i == restoreIndex) restore else null,
+                        onFocus = { focusedId = c.id; Nav.liveFocusId = c.id },
+                        onClick = { Nav.openChannel(list, c) },
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.width(18.dp))
+        // Vista previa + guía
+        Column(Modifier.weight(1f).fillMaxHeight().padding(top = 6.dp)) {
+            Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(14.dp)).background(C.panel)) {
+                if (App.player.channel != null) VideoSurface(Modifier.fillMaxSize())
+                if (focused != null && App.player.channel?.id != focused.id) {
+                    Logo(focused.logo, focused.name, Modifier.fillMaxSize().padding(60.dp), textSize = 40)
+                }
+                if (App.player.buffering && App.player.channel != null) CircularProgressIndicator(color = C.accent, modifier = Modifier.align(Alignment.Center).size(36.dp))
+                App.player.error?.let { e ->
+                    Text(e, style = T.title.copy(color = C.warn), modifier = Modifier.align(Alignment.BottomCenter).padding(10.dp))
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            if (focused != null) GuideInfo(focused)
+            Spacer(Modifier.weight(1f))
+            Text("OK: pantalla completa · Mantener OK: favorito · ↑↓ en pantalla completa: cambiar canal", style = T.small.copy(color = C.dim, fontSize = 11.sp))
+        }
+    }
+}
+
+@Composable
+fun GuideInfo(c: Channel) {
+    val (now, next) = App.epg.nowNext(c, Ticker.now)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        LiveDot(); Spacer(Modifier.width(8.dp))
+        Text("${c.number}  ${c.name}", style = T.h2, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, false))
+        Spacer(Modifier.width(10.dp))
+        c.sources.forEach { Pill(App.channels.sourceName(it)); Spacer(Modifier.width(4.dp)) }
+    }
+    Spacer(Modifier.height(8.dp))
+    if (now != null) {
+        Text("${hm.format(Date(now.start))} – ${hm.format(Date(now.stop))}  ·  ${now.title}", style = T.title.copy(color = C.accent), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(4.dp))
+        ProgressLine((Ticker.now - now.start).toFloat() / (now.stop - now.start).coerceAtLeast(1), Modifier.fillMaxWidth())
+        now.desc?.let { Spacer(Modifier.height(6.dp)); Text(it, style = T.body, maxLines = 3, overflow = TextOverflow.Ellipsis) }
+        if (next != null) { Spacer(Modifier.height(6.dp)); Text("A continuación (${hm.format(Date(next.start))}): ${next.title}", style = T.small, maxLines = 1) }
+    } else {
+        Text("${c.category} · ${c.streams.size} ${if (c.streams.size == 1) "fuente" else "fuentes de reserva"}", style = T.body)
+    }
+}
+
+@Composable
+fun ChannelRow(c: Channel, onClick: () -> Unit, onFocus: () -> Unit, focusRequester: FocusRequester? = null, playing: Boolean = false) {
+    val (now, _) = App.epg.nowNext(c, Ticker.now)
+    val fav = c.id in App.prefs.favorites
+    TvCard(
+        onClick = onClick, onFocus = onFocus, focusRequester = focusRequester,
+        onLongClick = { App.prefs.toggleFavorite(c.id); Toast.show(if (c.id in App.prefs.favorites) "★ ${c.name} en favoritos" else "${c.name} quitado de favoritos") },
+        modifier = Modifier.fillMaxWidth().height(58.dp), shape = RoundedCornerShape(12.dp), focusScale = 1.03f, glow = false,
+        bg = if (playing) C.accentDeep else C.panel,
+    ) { f ->
+        Row(Modifier.fillMaxSize().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("${c.number}", style = T.number.copy(color = if (f) C.accent else C.dim), modifier = Modifier.width(38.dp))
+            Box(Modifier.size(width = 62.dp, height = 40.dp).clip(RoundedCornerShape(8.dp)).background(C.bg2), contentAlignment = Alignment.Center) {
+                Logo(c.logo, c.name, Modifier.fillMaxSize().padding(5.dp), textSize = 12)
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(c.name, style = T.title.copy(fontSize = 14.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, false))
+                    if (fav) { Spacer(Modifier.width(4.dp)); Icon(Icons.Rounded.Star, null, tint = C.warn, modifier = Modifier.size(14.dp)) }
+                    if (App.prefs.isDead(c.id)) { Spacer(Modifier.width(6.dp)); Pill("SIN SEÑAL", C.warn) }
+                }
+                if (now != null) {
+                    Text(now.title, style = T.small.copy(fontSize = 11.sp, color = if (f) C.accent else C.dim), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.height(2.dp))
+                    ProgressLine((Ticker.now - now.start).toFloat() / (now.stop - now.start).coerceAtLeast(1), Modifier.fillMaxWidth(0.9f))
+                } else Text(c.category, style = T.small.copy(fontSize = 11.sp, color = C.dim), maxLines = 1)
+            }
+        }
+    }
+}

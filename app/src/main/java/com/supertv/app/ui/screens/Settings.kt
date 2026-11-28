@@ -1,0 +1,206 @@
+package com.supertv.app.ui.screens
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.provider.Settings
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.supertv.app.App
+import com.supertv.app.BuildConfig
+import com.supertv.app.ui.components.IconButtonTv
+import com.supertv.app.ui.components.SectionTitle
+import com.supertv.app.ui.components.Toast
+import com.supertv.app.ui.components.TvCard
+import com.supertv.app.ui.theme.C
+import com.supertv.app.ui.theme.T
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+@Composable
+fun SettingsScreen() {
+    val ctx = LocalContext.current
+    val p = App.prefs
+    val ch = App.channels
+    var url by remember { mutableStateOf("") }
+    var urlFocused by remember { mutableStateOf(false) }
+    val df = SimpleDateFormat("d MMM HH:mm", Locale("es", "ES"))
+
+    LazyColumn(contentPadding = PaddingValues(start = 36.dp, end = 36.dp, top = 10.dp, bottom = 80.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item("upd") {
+            Column(Modifier.padding(bottom = 8.dp)) {
+                Text("Ajustes", style = T.h1)
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val av = App.updater.available
+                    if (av != null) IconButtonTv(Icons.Rounded.SystemUpdate, "Instalar versión 1.0.${av.first}", onClick = { App.scope.launch { App.updater.downloadAndInstall() } }, accent = true)
+                    else IconButtonTv(Icons.Rounded.SystemUpdate, "Buscar actualización", onClick = { App.scope.launch { App.updater.check() } })
+                    Text("superTV ${BuildConfig.VERSION_NAME}  ·  ${App.updater.state}", style = T.small)
+                }
+            }
+        }
+        item("srcT") { SectionTitle("Fuentes de canales", "las listas se actualizan solas cada 6 horas") }
+        items(ch.sources, key = { it.id }) { s ->
+            val on = s.id !in p.disabledSources
+            val st = ch.status[s.id]
+            SettingRow(
+                s.name,
+                when {
+                    !on -> "Desactivada"
+                    st == null -> "Pendiente"
+                    else -> "${st.count} canales · ${st.message}" + if (st.time > 0) " · ${df.format(Date(st.time))}" else ""
+                },
+                on,
+                onClick = { p.setSourceEnabled(s.id, !on); App.scope.launch { ch.load() } },
+                trailing = if (s.id.startsWith("user")) ({
+                    IconButtonTv(Icons.Rounded.Delete, "", onClick = { p.removeCustomList(s.url); App.scope.launch { ch.load(true) } })
+                }) else null,
+            )
+        }
+        item("add") {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+                Box(
+                    Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(24.dp)).background(C.panel)
+                        .border(2.dp, if (urlFocused) C.accent else C.border, RoundedCornerShape(24.dp)).padding(horizontal = 18.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    if (url.isEmpty()) Text("Añadir tu propia lista M3U: escribe aquí su dirección (http…)", style = T.body.copy(color = C.dim))
+                    BasicTextField(
+                        url, { url = it }, singleLine = true, textStyle = T.title, cursorBrush = SolidColor(C.accent),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { }),
+                        modifier = Modifier.fillMaxWidth().onFocusChanged { urlFocused = it.isFocused },
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                IconButtonTv(Icons.Rounded.Add, "Añadir", onClick = {
+                    if (url.startsWith("http")) { p.addCustomList(url); url = ""; Toast.show("Lista añadida, cargando…"); App.scope.launch { ch.load(true) } }
+                    else Toast.show("La dirección debe empezar por http")
+                })
+            }
+        }
+        item("upd2") {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 6.dp)) {
+                IconButtonTv(Icons.Rounded.Refresh, if (ch.loading) "Actualizando…" else "Actualizar listas ahora", onClick = {
+                    App.scope.launch { ch.load(true); App.radio.load(true); App.epg.load(ch.epgUrls, ch.channels) }
+                })
+            }
+        }
+
+        item("hT") { SectionTitle("Calidad de los canales", null, Modifier.padding(top = 16.dp)) }
+        item("h1") {
+            val h = App.health
+            SettingRow(
+                "Comprobar ahora qué canales funcionan",
+                if (h.running) "Comprobando ${h.progress.first} de ${h.progress.second}…"
+                else "Última comprobación: " + (if (p.lastHealthCheck > 0) df.format(Date(p.lastHealthCheck)) else "nunca") + " · ${p.dead.count { it.value }} sin señal",
+                null, onClick = { if (!h.running) App.scope.launch { h.checkAll(ch.channels) } },
+            )
+        }
+        item("h2") { SettingRow("Ocultar canales sin señal", "Se vuelven a mostrar solos si recuperan la emisión", p.hideDead, onClick = { p.setHideDead(!p.hideDead) }) }
+
+        item("gT") { SectionTitle("Arranque", null, Modifier.padding(top = 16.dp)) }
+        item("g1") { SettingRow("Abrir el último canal al encender", "Como una tele de toda la vida", p.startLast, onClick = { p.setStartLast(!p.startLast) }) }
+        item("g2") {
+            SettingRow("Usar superTV como pantalla de inicio", "Al pulsar el botón Inicio del mando se abrirá superTV (Android te pedirá confirmarlo)", p.asHome, onClick = {
+                val v = !p.asHome
+                p.setAsHome(v)
+                setHomeAlias(ctx, v)
+                if (v) try {
+                    ctx.startActivity(Intent(Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                } catch (e: Exception) {
+                    ctx.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+            })
+        }
+        item("g3") { SettingRow("Volver a mostrar canales ocultados", "${p.hiddenChannels.size} ocultos", null, onClick = { p.hiddenChannels.forEach { p.toggleHidden(it) } }) }
+
+        item("aT") { SectionTitle("Acerca de", null, Modifier.padding(top = 16.dp)) }
+        item("a1") {
+            Text(
+                "superTV reúne canales que se emiten gratis y de forma legal en internet: TDTChannels (TDT de España y radios), " +
+                    "Pluto TV, Samsung TV Plus y Plex (listas generadas por la comunidad a partir de sus servicios gratuitos), " +
+                    "iptv-org (canales en español de todo el mundo) y Radio Browser. superTV no aloja ningún canal: si alguno cae, " +
+                    "salta a otra fuente o se oculta. Las fuentes se pueden cambiar sin reinstalar desde config/sources.json en GitHub.",
+                style = T.body, modifier = Modifier.width(820.dp),
+            )
+        }
+    }
+}
+
+fun setHomeAlias(ctx: Context, enabled: Boolean) {
+    ctx.packageManager.setComponentEnabledSetting(
+        ComponentName(ctx, "com.supertv.app.HomeAlias"),
+        if (enabled) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+        PackageManager.DONT_KILL_APP,
+    )
+}
+
+@Composable
+fun SettingRow(title: String, subtitle: String, checked: Boolean?, onClick: () -> Unit, trailing: (@Composable () -> Unit)? = null) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        TvCard(onClick = onClick, modifier = Modifier.weight(1f).height(64.dp), shape = RoundedCornerShape(14.dp), focusScale = 1.015f, glow = false) { f ->
+            Row(Modifier.fillMaxSize().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(title, style = T.title)
+                    Text(subtitle, style = T.small.copy(fontSize = 12.sp, color = if (f) C.muted else C.dim), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (checked != null) Switch(checked)
+            }
+        }
+        if (trailing != null) { Spacer(Modifier.width(8.dp)); trailing() }
+    }
+}
+
+@Composable
+private fun Switch(on: Boolean) {
+    Box(Modifier.width(46.dp).height(26.dp).clip(RoundedCornerShape(13.dp)).background(if (on) C.accent else C.border).padding(3.dp)) {
+        Box(Modifier.size(20.dp).align(if (on) Alignment.CenterEnd else Alignment.CenterStart).clip(CircleShape).background(if (on) C.bg else Color(0xFFDDE3EC)))
+    }
+}

@@ -1,0 +1,223 @@
+package com.supertv.app.ui.screens
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.supertv.app.App
+import com.supertv.app.data.Cat
+import com.supertv.app.data.Channel
+import com.supertv.app.data.Kind
+import com.supertv.app.data.MediaFile
+import com.supertv.app.ui.Nav
+import com.supertv.app.ui.Overlay
+import com.supertv.app.ui.components.ChannelCard
+import com.supertv.app.ui.components.LiveDot
+import com.supertv.app.ui.components.Logo
+import com.supertv.app.ui.components.Pill
+import com.supertv.app.ui.components.PosterCard
+import com.supertv.app.ui.components.RadioCard
+import com.supertv.app.ui.components.SectionTitle
+import com.supertv.app.ui.components.Ticker
+import com.supertv.app.ui.components.fmtTime
+import com.supertv.app.ui.theme.C
+import com.supertv.app.ui.theme.T
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+data class Hero(val title: String, val kicker: String, val text: String, val image: Any?, val isLogo: Boolean, val live: Boolean = false)
+
+val hm = SimpleDateFormat("HH:mm", Locale("es", "ES"))
+
+fun heroFor(c: Channel): Hero {
+    val (now, next) = App.epg.nowNext(c, Ticker.now)
+    val text = buildString {
+        if (now != null) append("Ahora: ${now.title} (hasta ${hm.format(Date(now.stop))})")
+        if (next != null) append("\nDespués: ${next.title} a las ${hm.format(Date(next.start))}")
+        if (now?.desc != null) append("\n\n").append(now.desc)
+        if (isEmpty()) append("Canal ${c.number} · ${c.category}. Pulsa OK para verlo a pantalla completa; mantén OK para añadirlo a favoritos.")
+    }
+    val srcs = c.sources.joinToString(" + ") { App.channels.sourceName(it) }
+    return Hero(c.name, "EN DIRECTO · $srcs", text, c.logo, true, live = true)
+}
+
+@Composable
+fun HomeScreen() {
+    var hero by remember { mutableStateOf<Hero?>(null) }
+    val ch = App.channels.visible()
+    val p = App.prefs
+    val lib = App.library
+
+    Column(Modifier.fillMaxSize()) {
+        HeroArea(hero ?: Hero(
+            "Bienvenida a superTV", "TV · PLATAFORMAS · RADIO · TU DISCO",
+            if (ch.isEmpty()) "Preparando tus canales por primera vez… Esto solo tarda unos segundos." else
+                "${ch.size} canales en castellano, ${App.radio.stations.size} emisoras de radio y todo tu disco duro en un mismo sitio.\nMuévete con las flechas del mando y pulsa OK.",
+            null, false,
+        ))
+        if (ch.isEmpty() && App.channels.loading) {
+            Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = C.accent) }
+        }
+        LazyColumn(
+            contentPadding = PaddingValues(start = 36.dp, end = 36.dp, top = 6.dp, bottom = 60.dp),
+            verticalArrangement = Arrangement.spacedBy(22.dp),
+        ) {
+            val recents = p.recents.mapNotNull { id -> ch.firstOrNull { it.id == id } }.take(12)
+            val resume = p.resume.take(12)
+            if (recents.isNotEmpty() || resume.isNotEmpty()) item("cont") {
+                Column {
+                    SectionTitle("Seguir viendo")
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(vertical = 8.dp, horizontal = 4.dp)) {
+                        items(resume, key = { "r" + it.uri }) { r ->
+                            val f = findLocal(r.uri)
+                            PosterCard(
+                                r.title, "${fmtTime(r.position)} de ${fmtTime(r.duration)}", f?.poster, f?.uri, width = 112,
+                                progress = r.position.toFloat() / r.duration.coerceAtLeast(1),
+                                onFocus = { hero = Hero(r.title, "TU DISCO · SEGUIR VIENDO", "Continúa donde lo dejaste (${fmtTime(r.position)}).", f?.poster ?: f?.uri, false) },
+                                onClick = { f?.let { openLocalFile(it) } },
+                            )
+                        }
+                        items(recents, key = { "c" + it.id }) { c -> ChannelCard(c, onClick = { Nav.openChannel(recents, c) }, onFocus = { hero = heroFor(c) }) }
+                    }
+                }
+            }
+            channelRow("Tus favoritos", ch.filter { it.id in p.favorites }) { hero = it }
+            channelRow("Imprescindibles de la TDT", ch.filter { it.category == Cat.GENERAL }.take(30)) { hero = it }
+            channelRow("Noticias 24 horas", ch.filter { it.category == Cat.NEWS }.take(30)) { hero = it }
+            channelRow("Videoclips y música en directo", ch.filter { it.category == Cat.MUSIC }.take(40)) { hero = it }
+
+            val radios = (p.radioFavorites.mapNotNull { App.radio.find(it) } + App.radio.musicStations.take(20)).distinctBy { it.id }
+            if (radios.isNotEmpty()) item("radio") {
+                Column {
+                    SectionTitle("Radio", "mantén OK para guardar en favoritas")
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(vertical = 8.dp, horizontal = 4.dp)) {
+                        items(radios, key = { it.id }) { r ->
+                            RadioCard(r, size = 112, onClick = { App.player.playRadio(r) },
+                                onFocus = { hero = Hero(r.name, "RADIO EN DIRECTO · ${r.category}", "Pulsa OK para escucharla mientras navegas por superTV.", r.logo, true, true) })
+                        }
+                    }
+                }
+            }
+            val recent = lib.recent
+            if (recent.isNotEmpty()) item("disk") {
+                Column {
+                    SectionTitle("Recién llegado a tu disco")
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(vertical = 8.dp, horizontal = 4.dp)) {
+                        items(recent, key = { it.key }) { f ->
+                            PosterCard(
+                                if (f.kind == Kind.EPISODE) f.show ?: f.title else f.title,
+                                if (f.kind == Kind.EPISODE) "T${f.season} · E${f.episode}" else f.year?.toString(), f.poster, f.uri, width = 112,
+                                onFocus = { hero = Hero(f.title, if (f.kind == Kind.EPISODE) "SERIE · ${f.show}" else "PELÍCULA", "${f.folder} · ${fmtTime(f.duration)}", f.poster ?: f.uri, false) },
+                                onClick = { openLocalFile(f) },
+                            )
+                        }
+                    }
+                }
+            }
+            channelRow("Cine gratis", ch.filter { it.category == Cat.MOVIES }.take(30)) { hero = it }
+            channelRow("Series sin parar", ch.filter { it.category == Cat.SERIES }.take(30)) { hero = it }
+            channelRow("Deportes", ch.filter { it.category == Cat.SPORTS }.take(30)) { hero = it }
+            channelRow("Para los peques", ch.filter { it.category == Cat.KIDS }.take(30)) { hero = it }
+            channelRow("Documentales", ch.filter { it.category == Cat.DOCS }.take(30)) { hero = it }
+        }
+    }
+}
+
+private fun androidx.compose.foundation.lazy.LazyListScope.channelRow(title: String, list: List<Channel>, onHero: (Hero) -> Unit) {
+    if (list.isEmpty()) return
+    item(title) {
+        Column {
+            SectionTitle(title, "${list.size}")
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(vertical = 8.dp, horizontal = 4.dp)) {
+                items(list, key = { it.id }) { c -> ChannelCard(c, onClick = { Nav.openChannel(list, c) }, onFocus = { onHero(heroFor(c)) }) }
+            }
+        }
+    }
+}
+
+fun findLocal(uri: String): MediaFile? {
+    val l = App.library
+    return l.movies.firstOrNull { it.key == uri } ?: l.shows.firstNotNullOfOrNull { s -> s.episodes.firstOrNull { it.key == uri } } ?: l.videos.firstOrNull { it.key == uri }
+}
+
+fun openLocalFile(f: MediaFile) {
+    val l = App.library
+    if (f.kind == Kind.EPISODE) {
+        val eps = l.shows.firstOrNull { it.name == f.show }?.episodes ?: listOf(f)
+        Nav.openLocal(eps, eps.indexOfFirst { it.key == f.key }.coerceAtLeast(0))
+    } else Nav.openLocal(listOf(f), 0)
+}
+
+@Composable
+fun HeroArea(h: Hero, height: Int = 196) {
+    Box(Modifier.fillMaxWidth().height(height.dp)) {
+        AnimatedContent(h, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "hero") { hero ->
+            Box(Modifier.fillMaxSize()) {
+                // Imagen a la derecha
+                if (hero.image != null) {
+                    Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(470.dp).padding(end = 36.dp, top = 8.dp, bottom = 8.dp)) {
+                        if (hero.isLogo) {
+                            Box(Modifier.fillMaxSize().clip(RoundedCornerShape(20.dp)).background(C.cardShine), contentAlignment = Alignment.Center) {
+                                Logo(hero.image as? String, hero.title, Modifier.fillMaxSize().padding(horizontal = 90.dp, vertical = 34.dp), textSize = 44)
+                            }
+                        } else {
+                            AsyncImage(hero.image, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(20.dp)))
+                        }
+                        Box(Modifier.fillMaxSize().background(C.heroFade))
+                    }
+                }
+                Column(Modifier.padding(start = 40.dp, end = 400.dp, top = 14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (hero.live) { LiveDot(); Spacer(Modifier.width(8.dp)) }
+                        Text(hero.kicker, style = T.tiny.copy(color = C.accent, fontSize = 11.sp), maxLines = 1)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(hero.title, style = T.hero, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.height(8.dp))
+                    Text(hero.text, style = T.body, maxLines = 5, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SmallBadge(text: String) = Pill(text, C.muted)
+
+@Composable
+fun Dot() = Box(Modifier.size(4.dp).clip(RoundedCornerShape(2.dp)).background(C.dim))
+
