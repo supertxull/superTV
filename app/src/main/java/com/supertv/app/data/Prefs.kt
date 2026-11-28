@@ -88,9 +88,9 @@ class Prefs(ctx: Context) {
 
     fun isDead(id: String) = dead[id] == true
 
-    fun setHideDead(v: Boolean) { hideDead = v; sp.edit().putBoolean("hideDead", v).apply() }
-    fun setStartLast(v: Boolean) { startLast = v; sp.edit().putBoolean("startLast", v).apply() }
-    fun setAsHome(v: Boolean) { asHome = v; sp.edit().putBoolean("asHome", v).apply() }
+    fun changeHideDead(v: Boolean) { hideDead = v; sp.edit().putBoolean("hideDead", v).apply() }
+    fun changeStartLast(v: Boolean) { startLast = v; sp.edit().putBoolean("startLast", v).apply() }
+    fun changeAsHome(v: Boolean) { asHome = v; sp.edit().putBoolean("asHome", v).apply() }
 
     fun saveResume(uri: String, title: String, pos: Long, dur: Long) {
         val finished = dur > 0 && pos > dur - 90_000

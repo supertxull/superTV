@@ -143,14 +143,14 @@ fun SettingsScreen() {
                 null, onClick = { if (!h.running) App.scope.launch { h.checkAll(ch.channels) } },
             )
         }
-        item("h2") { SettingRow("Ocultar canales sin señal", "Se vuelven a mostrar solos si recuperan la emisión", p.hideDead, onClick = { p.setHideDead(!p.hideDead) }) }
+        item("h2") { SettingRow("Ocultar canales sin señal", "Se vuelven a mostrar solos si recuperan la emisión", p.hideDead, onClick = { p.changeHideDead(!p.hideDead) }) }
 
         item("gT") { SectionTitle("Arranque", null, Modifier.padding(top = 16.dp)) }
-        item("g1") { SettingRow("Abrir el último canal al encender", "Como una tele de toda la vida", p.startLast, onClick = { p.setStartLast(!p.startLast) }) }
+        item("g1") { SettingRow("Abrir el último canal al encender", "Como una tele de toda la vida", p.startLast, onClick = { p.changeStartLast(!p.startLast) }) }
         item("g2") {
             SettingRow("Usar superTV como pantalla de inicio", "Al pulsar el botón Inicio del mando se abrirá superTV (Android te pedirá confirmarlo)", p.asHome, onClick = {
                 val v = !p.asHome
-                p.setAsHome(v)
+                p.changeAsHome(v)
                 setHomeAlias(ctx, v)
                 if (v) try {
                     ctx.startActivity(Intent(Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
