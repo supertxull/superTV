@@ -32,7 +32,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import coil.decode.videoFrameMillis
+import coil.request.videoFrameMillis
 import coil.request.ImageRequest
 import com.supertv.app.App
 import com.supertv.app.data.Channel
