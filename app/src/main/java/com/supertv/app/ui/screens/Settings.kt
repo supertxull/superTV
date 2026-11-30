@@ -29,6 +29,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.FileOpen
+import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.Icon
@@ -101,7 +104,11 @@ fun SettingsScreen() {
                 on,
                 onClick = { p.setSourceEnabled(s.id, !on); App.scope.launch { ch.load() } },
                 trailing = if (s.id.startsWith("user")) ({
-                    IconButtonTv(Icons.Rounded.Delete, "", onClick = { p.removeCustomList(s.url); App.scope.launch { ch.load(true) } })
+                    IconButtonTv(Icons.Rounded.Delete, "", onClick = {
+                        p.removeCustomList(s.url)
+                        if (s.url.startsWith("file:")) android.net.Uri.parse(s.url).path?.let { java.io.File(it).delete() }
+                        App.scope.launch { ch.load(true) }
+                    })
                 }) else null,
             )
         }
@@ -127,6 +134,7 @@ fun SettingsScreen() {
                 })
             }
         }
+        item("io") { ListsIORow() }
         item("upd2") {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 6.dp)) {
                 IconButtonTv(Icons.Rounded.Refresh, if (ch.loading) "Actualizando…" else "Actualizar listas ahora", onClick = {
@@ -239,5 +247,52 @@ fun SettingRow(title: String, subtitle: String, checked: Boolean?, onClick: () -
 private fun Switch(on: Boolean) {
     Box(Modifier.width(46.dp).height(26.dp).clip(RoundedCornerShape(13.dp)).background(if (on) C.accent else C.border).padding(3.dp)) {
         Box(Modifier.size(20.dp).align(if (on) Alignment.CenterEnd else Alignment.CenterStart).clip(CircleShape).background(if (on) C.bg else Color(0xFFDDE3EC)))
+    }
+}
+
+@androidx.compose.runtime.Composable
+private fun ListsIORow() {
+    val ctx = LocalContext.current
+    val ch = App.channels
+    fun afterImport(n: Int) {
+        Toast.show(if (n > 0) "$n lista(s) importada(s), cargando canales…" else "No he encontrado listas nuevas en el archivo")
+        if (n > 0) App.scope.launch { ch.load(true) }
+    }
+    val getContent = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) try { afterImport(com.supertv.app.data.ListsIO.importText(ctx, com.supertv.app.data.ListsIO.readUri(ctx, uri))) } catch (e: Exception) { Toast.show("No se pudo leer el archivo") }
+    }
+    val open = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) try { afterImport(com.supertv.app.data.ListsIO.importText(ctx, com.supertv.app.data.ListsIO.readUri(ctx, uri))) } catch (e: Exception) { Toast.show("No se pudo leer el archivo") }
+    }
+    val create = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        if (uri != null) try { com.supertv.app.data.ListsIO.writeUri(ctx, uri); Toast.show("Listas exportadas") } catch (e: Exception) { Toast.show("No se pudo guardar el archivo") }
+    }
+    val web = com.supertv.app.data.RemoteEdit
+    Column(Modifier.padding(top = 6.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            IconButtonTv(Icons.Rounded.FileOpen, "Importar archivo", onClick = {
+                try { open.launch(arrayOf("text/*", "audio/x-mpegurl", "application/vnd.apple.mpegurl", "application/octet-stream", "*/*")) }
+                catch (e: Exception) {
+                    try { getContent.launch("*/*") } catch (e2: Exception) { Toast.show("Esta TV Box no tiene selector de archivos: usa «Editar desde el móvil»") }
+                }
+            })
+            IconButtonTv(Icons.Rounded.Save, "Exportar archivo", onClick = {
+                try { create.launch(com.supertv.app.data.ListsIO.FILE_NAME) }
+                catch (e: Exception) {
+                    Toast.show(if (com.supertv.app.data.ListsIO.exportToDownloads(ctx)) "Guardado en Descargas/${com.supertv.app.data.ListsIO.FILE_NAME}" else "No se pudo exportar")
+                }
+            })
+            IconButtonTv(Icons.Rounded.PhoneAndroid, if (web.running) "Apagar edición desde el móvil" else "Editar desde el móvil", accent = !web.running, onClick = {
+                if (web.running) web.stop() else { web.start(ctx); if (!web.running) Toast.show("No hay conexión a la red de casa") }
+            })
+        }
+        if (web.running) {
+            Spacer(Modifier.height(10.dp))
+            Column(Modifier.clip(RoundedCornerShape(14.dp)).background(C.accentDeep).padding(16.dp)) {
+                Text("En el navegador del móvil u ordenador (misma wifi), abre:", style = T.body.copy(color = C.text))
+                Text("${web.address}/?k=${web.code}", style = T.h1.copy(color = C.accent, fontSize = 26.sp))
+                Text("Código: ${web.code}  ·  Se apaga sola a los 15 minutos", style = T.small)
+            }
+        }
     }
 }

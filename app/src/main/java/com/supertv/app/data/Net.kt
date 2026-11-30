@@ -10,6 +10,7 @@ import java.util.zip.GZIPInputStream
 
 object Net {
     suspend fun text(url: String): String = withContext(Dispatchers.IO) {
+        if (url.startsWith("file:")) return@withContext java.io.File(android.net.Uri.parse(url).path!!).readText()
         App.http.newCall(Request.Builder().url(url).build()).execute().use { r ->
             if (!r.isSuccessful) throw java.io.IOException("HTTP ${r.code}")
             val bytes = r.body!!.bytes()

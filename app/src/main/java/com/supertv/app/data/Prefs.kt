@@ -72,6 +72,11 @@ class Prefs(ctx: Context) {
         writeList("custom", customLists)
     }
 
+    fun replaceCustomLists(urls: List<String>) {
+        customLists = urls
+        writeList("custom", customLists)
+    }
+
     fun removeCustomList(url: String) {
         customLists = customLists - url
         writeList("custom", customLists)

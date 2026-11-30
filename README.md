@@ -63,6 +63,14 @@ Si no hay carátula, superTV usa un fotograma del propio vídeo.
 - **Kodi / Plex local:** biblioteca por carpetas con `poster.jpg`, detección `S01E01` y «seguir viendo».
 - **Projectivy / Google TV:** portada con la información del elemento enfocado y opción de usarla como pantalla de inicio.
 
+## Tus propias listas (privadas)
+En **Ajustes** puedes:
+- **Importar archivo:** un `.txt` con una dirección por línea o directamente un archivo `.m3u`, por ejemplo desde un pendrive.
+- **Exportar archivo:** guarda tus listas en `superTV-listas.txt` para tener copia o pasarlas a otra TV Box.
+- **Editar desde el móvil:** la tele muestra una dirección y un código; ábrela en el navegador del móvil (misma wifi) y pega tus listas con su teclado. Se apaga sola a los 15 minutos.
+
+Tus listas se guardan solo en la TV Box o en tus archivos, nunca en este repositorio.
+
 ## Cambiar las fuentes sin reinstalar
 La app descarga `config/sources.json` de este repositorio cada vez que arranca. Si una lista deja de funcionar, basta con editar ese archivo en GitHub y la próxima vez que se abra superTV usará la nueva.
 
