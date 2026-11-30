@@ -35,6 +35,7 @@ data class Source(
     val priority: Int,
     val enabled: Boolean,
     val spain: Boolean,
+    val mirrors: List<String> = emptyList(),
 )
 
 data class Programme(val start: Long, val stop: Long, val title: String, val desc: String?)

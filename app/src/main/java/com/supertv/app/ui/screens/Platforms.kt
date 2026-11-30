@@ -66,6 +66,7 @@ private val brandColors = mapOf(
     "samsung" to listOf(Color(0xFF1428A0), Color(0xFF0A1240)),
     "plex" to listOf(Color(0xFFE5A00D), Color(0xFF2A1E04)),
     "iptvorg" to listOf(Color(0xFF13C29A), Color(0xFF06302A)),
+    "rakuten" to listOf(Color(0xFFBF0000), Color(0xFF2A0505)),
 )
 
 suspend fun loadApps(ctx: Context): List<AppEntry> = withContext(Dispatchers.IO) {

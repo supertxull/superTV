@@ -24,7 +24,7 @@ A partir de ahí, la propia app avisa cuando hay versión nueva: en **Ajustes �
 |---|---|
 | **Inicio** | Portada con la información del canal enfocado, *Seguir viendo*, favoritos, TDT, noticias, música, radio, lo último de tu disco, cine, series, deportes, infantil y documentales. |
 | **TV en directo** | Guía de tres columnas (categorías · canales · vista previa con programa actual y siguiente). Al detenerte en un canal empieza la vista previa; OK abre la pantalla completa. |
-| **Plataformas** | Pluto TV, Samsung TV Plus, Plex, TDT y Mundo hispano como tarjetas, más todas tus apps instaladas (Plex, Pluto, RTVE Play, YouTube…) con atajo directo. |
+| **Plataformas** | Pluto TV, Samsung TV Plus, Plex, Rakuten TV, TDT y Mundo hispano como tarjetas, más todas tus apps instaladas (Plex, Pluto, RTVE Play, YouTube…) con atajo directo. |
 | **Música** | Canales de videoclips en directo, radio por estilos (pop, rock, años 80…), radios musicales y tus álbumes. |
 | **Radio** | Todas las emisoras de TDTChannels por categorías, favoritas, recientes y el directorio mundial de Radio Browser. Sigue sonando mientras navegas, con el título de la canción si la emisora lo envía. |
 | **Mi disco** | Conecta el disco por USB y se ordena solo: películas (con carátula), series por temporadas, música por álbumes, fotos por carpetas. Recuerda por dónde ibas. |
@@ -58,6 +58,7 @@ Si no hay carátula, superTV usa un fotograma del propio vídeo.
 - **TiviMate:** guía en columnas, vista previa al pasar por un canal, zapping con ↑↓ y números, favoritos con pulsación larga.
 - **TDTChannels (Marc Vila / LaQuay):** la lista legal de referencia de TDT y radios de España, con guía de programación.
 - **Comunidad de Channels DVR y app-m3u-generator:** listas de Pluto TV, Samsung TV Plus y Plex para España.
+- **RakutenTV_HL (HelmerLuzo):** canales gratuitos de Rakuten TV España con guía.
 - **Free-TV / iptv-org:** «calidad antes que cantidad». Los canales repetidos se fusionan en uno con fuentes de reserva y los caídos se ocultan solos.
 - **Kodi / Plex local:** biblioteca por carpetas con `poster.jpg`, detección `S01E01` y «seguir viendo».
 - **Projectivy / Google TV:** portada con la información del elemento enfocado y opción de usarla como pantalla de inicio.

@@ -49,8 +49,10 @@ class ChannelRepository(private val ctx: Context) {
             val a = o.optJSONArray(key) ?: return emptyList()
             return (0 until a.length()).map {
                 val s = a.getJSONObject(it)
+                val m = s.optJSONArray("mirrors")
                 Source(s.getString("id"), s.optString("name"), s.optString("short", s.optString("name")), s.getString("url"),
-                    s.optString("epg"), s.optInt("priority", 5), s.optBoolean("enabled", true), s.optBoolean("spain", true))
+                    s.optString("epg"), s.optInt("priority", 5), s.optBoolean("enabled", true), s.optBoolean("spain", true),
+                    if (m == null) emptyList() else (0 until m.length()).map { i -> m.getString(i) })
             }
         }
         val custom = App.prefs.customLists.mapIndexed { i, u -> Source("user$i", "Mi lista ${i + 1}", "Mi lista", u, "", 5, true, true) }
@@ -88,10 +90,13 @@ class ChannelRepository(private val ctx: Context) {
         var text: String? = null
         var msg = ""
         if (!cacheOnly && (force || !fresh)) {
-            try {
-                text = Net.text(s.url)
-                if (text.contains("#EXTINF")) withContext(Dispatchers.IO) { f.writeText(text!!) } else { msg = "Lista vacía"; text = null }
-            } catch (e: Exception) { msg = "Sin conexión con la lista (${e.message ?: "error"})" }
+            // Prueba la dirección principal y, si falla, las alternativas (copias de la misma lista).
+            for (u in listOf(s.url) + s.mirrors) {
+                try {
+                    val t = Net.text(u)
+                    if (t.contains("#EXTINF")) { text = t; msg = ""; withContext(Dispatchers.IO) { f.writeText(t) }; break } else msg = "Lista vacía"
+                } catch (e: Exception) { msg = "Sin conexión con la lista (${e.message ?: "error"})" }
+            }
         }
         if (text == null && f.exists()) text = withContext(Dispatchers.IO) { f.readText() }
         if (text == null) return null to SourceStatus(0, false, msg.ifBlank { "Pendiente de descarga" }, 0)

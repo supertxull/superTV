@@ -165,7 +165,7 @@ fun SettingsScreen() {
         item("a1") {
             Text(
                 "superTV reúne canales que se emiten gratis y de forma legal en internet: TDTChannels (TDT de España y radios), " +
-                    "Pluto TV, Samsung TV Plus y Plex (listas generadas por la comunidad a partir de sus servicios gratuitos), " +
+                    "Pluto TV, Samsung TV Plus, Plex y Rakuten TV (listas generadas por la comunidad a partir de sus servicios gratuitos), " +
                     "iptv-org (canales en español de todo el mundo) y Radio Browser. superTV no aloja ningún canal: si alguno cae, " +
                     "salta a otra fuente o se oculta. Las fuentes se pueden cambiar sin reinstalar desde config/sources.json en GitHub.",
                 style = T.body, modifier = Modifier.width(820.dp),
