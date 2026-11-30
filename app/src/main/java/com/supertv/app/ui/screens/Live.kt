@@ -64,6 +64,10 @@ fun liveCategories(): List<Pair<String, String>> {
     out += Cat.RECENT to Cat.RECENT
     out += Cat.ALL to Cat.ALL
     Cat.ORDER.filter { it in present }.forEach { out += it to it }
+    val locked = App.channels.lockedPresent()
+    locked.filter { it !in present }.forEach {
+        out += it to (if (App.prefs.isLocked(it, com.supertv.app.ui.components.Parental.unlocked)) "\uD83D\uDD12 $it" else it)
+    }
     App.channels.sources.filter { s -> v.any { s.id in it.sources } }.forEach { out += "src:${it.id}" to "Fuente · ${it.name}" }
     return out
 }
@@ -98,7 +102,13 @@ fun LiveScreen() {
                 val sel = id == cat
                 val n = if (id == Cat.FAVS || id == Cat.RECENT || id == Cat.ALL || id.startsWith("src:")) null else App.channels.visible().count { it.category == id }
                 TvCard(
-                    onClick = { Nav.liveCategory = id }, onFocus = { Nav.liveCategory = id },
+                    onClick = {
+                        Nav.liveCategory = id
+                        if (App.channels.inCategory(id).isEmpty() && id in App.channels.lockedPresent()) {
+                            if (id == Cat.ADULT && !com.supertv.app.ui.components.Parental.hasPin) com.supertv.app.ui.components.Toast.show("Primero crea un PIN en Ajustes")
+                            else com.supertv.app.ui.components.Parental.unlock()
+                        }
+                    }, onFocus = { Nav.liveCategory = id },
                     modifier = Modifier.fillMaxWidth().height(40.dp), shape = RoundedCornerShape(10.dp), focusScale = 1.03f, glow = false,
                     bg = if (sel) C.accentDeep else C.bg.copy(alpha = 0f), focusedBg = C.raised,
                 ) { f ->
@@ -115,8 +125,17 @@ fun LiveScreen() {
             if (list.isEmpty()) {
                 EmptyState(
                     Icons.Rounded.TvOff,
-                    if (cat == Cat.FAVS) "Aún no tienes favoritos" else if (App.channels.loading) "Cargando canales…" else "Nada por aquí",
-                    if (cat == Cat.FAVS) "En cualquier canal, mantén pulsado OK (o la tecla MENÚ) para añadirlo a favoritos." else "Prueba con otra categoría.",
+                    when {
+                        cat in App.channels.lockedPresent() && list.isEmpty() -> "Categoría bloqueada"
+                        cat == Cat.FAVS -> "Aún no tienes favoritos"
+                        App.channels.loading -> "Cargando canales…"
+                        else -> "Nada por aquí"
+                    },
+                    when {
+                        cat in App.channels.lockedPresent() && list.isEmpty() -> "Pulsa OK sobre la categoría e introduce el PIN para verla."
+                        cat == Cat.FAVS -> "En cualquier canal, mantén pulsado OK (o la tecla MENÚ) para añadirlo a favoritos."
+                        else -> "Prueba con otra categoría."
+                    },
                 )
             } else LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(5.dp), contentPadding = PaddingValues(6.dp)) {
                 itemsIndexed(list, key = { _, c -> c.id }) { i, c ->

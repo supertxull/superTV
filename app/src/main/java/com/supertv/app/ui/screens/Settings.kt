@@ -52,7 +52,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.supertv.app.App
 import com.supertv.app.BuildConfig
+import com.supertv.app.data.Cat
 import com.supertv.app.ui.components.IconButtonTv
+import com.supertv.app.ui.components.Parental
 import com.supertv.app.ui.components.SectionTitle
 import com.supertv.app.ui.components.Toast
 import com.supertv.app.ui.components.TvCard
@@ -86,7 +88,7 @@ fun SettingsScreen() {
             }
         }
         item("srcT") { SectionTitle("Fuentes de canales", "las listas se actualizan solas cada 6 horas") }
-        items(ch.sources, key = { it.id }) { s ->
+        items(ch.sources.filter { !it.adult }, key = { it.id }) { s ->
             val on = s.id !in p.disabledSources
             val st = ch.status[s.id]
             SettingRow(
@@ -144,6 +146,41 @@ fun SettingsScreen() {
             )
         }
         item("h2") { SettingRow("Ocultar canales sin señal", "Se vuelven a mostrar solos si recuperan la emisión", p.hideDead, onClick = { p.changeHideDead(!p.hideDead) }) }
+
+        item("pT") { SectionTitle("Control parental", "el desbloqueo dura hasta que sales de superTV", Modifier.padding(top = 16.dp)) }
+        item("p1") {
+            SettingRow(
+                if (Parental.hasPin) "Cambiar el PIN" else "Crear un PIN",
+                if (Parental.hasPin) "PIN activado" else "Sin PIN: cualquiera puede ver todo el contenido",
+                Parental.hasPin, onClick = { Parental.setNewPin() },
+            )
+        }
+        if (Parental.hasPin) item("p2") {
+            SettingRow("Quitar el PIN", "Desactiva también la categoría Adultos", null, onClick = {
+                Parental.verify("PIN actual") {
+                    p.changePin(null); p.changeAdult(false); Parental.unlocked = false
+                    Toast.show("PIN eliminado"); App.scope.launch { ch.load() }
+                }
+            })
+        }
+        item("p3") {
+            SettingRow(
+                "Mostrar la categoría Adultos",
+                "Aparece en TV en directo con candado. Solo incluye canales para adultos de las listas que añadas tú.",
+                p.adultEnabled && Parental.hasPin,
+                onClick = {
+                    if (!Parental.hasPin) Toast.show("Primero crea un PIN")
+                    else Parental.verify { p.changeAdult(!p.adultEnabled); App.scope.launch { ch.load() } }
+                },
+            )
+        }
+        if (Parental.hasPin) {
+            item("p4") { Text("Categorías que piden PIN:", style = T.title, modifier = Modifier.padding(top = 8.dp, start = 4.dp)) }
+            items(Cat.ORDER.filter { it != Cat.ADULT }, key = { "lock$it" }) { c ->
+                SettingRow(c, if (c in p.lockedCategories) "Bloqueada: se oculta en toda la app hasta introducir el PIN" else "Libre", c in p.lockedCategories,
+                    onClick = { Parental.verify { p.toggleLocked(c) } })
+            }
+        }
 
         item("gT") { SectionTitle("Arranque", null, Modifier.padding(top = 16.dp)) }
         item("g1") { SettingRow("Abrir el último canal al encender", "Como una tele de toda la vida", p.startLast, onClick = { p.changeStartLast(!p.startLast) }) }

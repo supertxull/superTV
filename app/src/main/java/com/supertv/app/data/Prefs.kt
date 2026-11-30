@@ -26,6 +26,9 @@ class Prefs(ctx: Context) {
     var hideDead by mutableStateOf(sp.getBoolean("hideDead", true)); private set
     var startLast by mutableStateOf(sp.getBoolean("startLast", false)); private set
     var asHome by mutableStateOf(sp.getBoolean("asHome", false)); private set
+    var pinHash by mutableStateOf(sp.getString("pin", null)); private set
+    var adultEnabled by mutableStateOf(sp.getBoolean("adult", false)); private set
+    var lockedCategories by mutableStateOf(sp.getStringSet("locked", setOf(Cat.ADULT))!!.toSet()); private set
 
     var lastChannel: String?
         get() = sp.getString("lastChannel", null)
@@ -87,6 +90,16 @@ class Prefs(ctx: Context) {
     }
 
     fun isDead(id: String) = dead[id] == true
+
+    fun changePin(hash: String?) { pinHash = hash; sp.edit().putString("pin", hash).apply() }
+    fun changeAdult(v: Boolean) { adultEnabled = v; sp.edit().putBoolean("adult", v).apply() }
+    fun toggleLocked(cat: String) {
+        lockedCategories = if (cat in lockedCategories) lockedCategories - cat else lockedCategories + cat
+        sp.edit().putStringSet("locked", lockedCategories).apply()
+    }
+    /** Una categoría está bloqueada si tiene PIN y no se ha desbloqueado en esta sesión. Adultos siempre exige PIN. */
+    fun isLocked(cat: String, unlocked: Boolean): Boolean =
+        !unlocked && (cat == Cat.ADULT || (pinHash != null && cat in lockedCategories))
 
     fun changeHideDead(v: Boolean) { hideDead = v; sp.edit().putBoolean("hideDead", v).apply() }
     fun changeStartLast(v: Boolean) { startLast = v; sp.edit().putBoolean("startLast", v).apply() }

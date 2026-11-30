@@ -39,7 +39,9 @@ class ChannelRepository(private val ctx: Context) {
 
     fun visible(): List<Channel> {
         val p = App.prefs
-        return channels.filter { it.id !in p.hiddenChannels && !(p.hideDead && p.isDead(it.id)) }
+        val open = com.supertv.app.ui.components.Parental.unlocked
+        // Los canales para adultos nunca aparecen fuera de su propia categoría (ni en Inicio, ni en Todos, ni en Buscar).
+        return channels.filter { it.category != Cat.ADULT && it.id !in p.hiddenChannels && !(p.hideDead && p.isDead(it.id)) && !p.isLocked(it.category, open) }
     }
 
     private fun readConfig() {
@@ -52,7 +54,7 @@ class ChannelRepository(private val ctx: Context) {
                 val m = s.optJSONArray("mirrors")
                 Source(s.getString("id"), s.optString("name"), s.optString("short", s.optString("name")), s.getString("url"),
                     s.optString("epg"), s.optInt("priority", 5), s.optBoolean("enabled", true), s.optBoolean("spain", true),
-                    if (m == null) emptyList() else (0 until m.length()).map { i -> m.getString(i) })
+                    if (m == null) emptyList() else (0 until m.length()).map { i -> m.getString(i) }, s.optBoolean("adult", false))
             }
         }
         val custom = App.prefs.customLists.mapIndexed { i, u -> Source("user$i", "Mi lista ${i + 1}", "Mi lista", u, "", 5, true, true) }
@@ -105,7 +107,8 @@ class ChannelRepository(private val ctx: Context) {
     }
 
     private suspend fun build(fromCacheOnly: Boolean, force: Boolean = false) = coroutineScope {
-        val active = sources.filter { it.enabled && it.id !in App.prefs.disabledSources }
+        val adultOn = App.prefs.adultEnabled && App.prefs.pinHash != null
+        val active = sources.filter { it.enabled && it.id !in App.prefs.disabledSources && (!it.adult || adultOn) }
         val results = active.map { s -> async(Dispatchers.IO) { s to fetch(s, fromCacheOnly, force) } }.awaitAll()
         val merged = LinkedHashMap<String, Channel>()
         val epg = LinkedHashSet<String>()
@@ -118,7 +121,8 @@ class ChannelRepository(private val ctx: Context) {
             epg += pl.epgUrls.take(2)
             for (e in pl.entries) {
                 val group = e.attrs["group-title"].orEmpty()
-                if (Cat.isAdult(group, e.name)) continue
+                val adult = src.adult || Cat.isAdult(group, e.name)
+                if (adult && !adultOn) continue
                 if (isUnplayable(e.url)) continue
                 val key = channelKey(e.name)
                 val stream = StreamRef(e.url, src.id, e.userAgent ?: e.attrs["http-user-agent"], e.referer ?: e.attrs["http-referrer"])
@@ -136,7 +140,7 @@ class ChannelRepository(private val ctx: Context) {
                         id = key,
                         name = cleanName(e.name),
                         logo = e.attrs["tvg-logo"]?.takeIf { it.isNotBlank() },
-                        category = Cat.classify(group, e.name, src.spain),
+                        category = if (adult) Cat.ADULT else Cat.classify(group, e.name, src.spain),
                         group = group,
                         tvgId = e.attrs["tvg-id"]?.takeIf { it.isNotBlank() },
                         streams = listOf(stream),
@@ -161,6 +165,13 @@ class ChannelRepository(private val ctx: Context) {
 
     private fun cleanName(n: String) = n.replace(Regex("\\s*\\[(geo-blocked|not 24/7)]\\s*", RegexOption.IGNORE_CASE), " ").trim()
 
+    /** Categorías con canales que ahora mismo están bloqueadas por el PIN. */
+    fun lockedPresent(): List<String> {
+        val open = com.supertv.app.ui.components.Parental.unlocked
+        val cats = channels.map { it.category }.toSet()
+        return Cat.ORDER.filter { it in cats && (App.prefs.isLocked(it, open) || it == Cat.ADULT) }
+    }
+
     fun sourceName(id: String): String = sources.firstOrNull { it.id == id }?.short ?: id
 
     fun inCategory(cat: String): List<Channel> {
@@ -171,6 +182,9 @@ class ChannelRepository(private val ctx: Context) {
             cat == Cat.RECENT -> p.recents.mapNotNull { id -> v.firstOrNull { it.id == id } }
             cat == Cat.ALL -> v
             cat.startsWith("src:") -> v.filter { cat.removePrefix("src:") in it.sources }
+            cat == Cat.ADULT -> if (p.isLocked(Cat.ADULT, com.supertv.app.ui.components.Parental.unlocked)) emptyList()
+                else channels.filter { it.category == Cat.ADULT && it.id !in p.hiddenChannels }
+            p.isLocked(cat, com.supertv.app.ui.components.Parental.unlocked) -> emptyList()
             else -> v.filter { it.category == cat }
         }
     }

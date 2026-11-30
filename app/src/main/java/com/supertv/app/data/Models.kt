@@ -36,6 +36,7 @@ data class Source(
     val enabled: Boolean,
     val spain: Boolean,
     val mirrors: List<String> = emptyList(),
+    val adult: Boolean = false,
 )
 
 data class Programme(val start: Long, val stop: Long, val title: String, val desc: String?)
@@ -58,8 +59,9 @@ object Cat {
     const val REGIONAL = "Autonómicas y locales"
     const val INTL = "Internacional"
     const val HISPANIC = "Mundo hispano"
+    const val ADULT = "Adultos"
 
-    val ORDER = listOf(GENERAL, NEWS, SPORTS, MOVIES, SERIES, ENTERTAINMENT, KIDS, DOCS, MUSIC, REGIONAL, INTL, HISPANIC)
+    val ORDER = listOf(GENERAL, NEWS, SPORTS, MOVIES, SERIES, ENTERTAINMENT, KIDS, DOCS, MUSIC, REGIONAL, INTL, HISPANIC, ADULT)
 
     private data class Rule(val cat: String, val words: List<String>)
 

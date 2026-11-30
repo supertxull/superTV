@@ -153,6 +153,7 @@ fun Root(finish: () -> Unit) {
                 Overlay.NowPlaying -> NowPlayingScreen()
             }
         }
+        com.supertv.app.ui.components.PinDialog()
         ToastHost(Modifier.fillMaxWidth())
     }
 }

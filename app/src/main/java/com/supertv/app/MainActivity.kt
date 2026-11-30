@@ -46,6 +46,11 @@ class MainActivity : ComponentActivity() {
         super.onStop()
         App.player.saveLocalPosition()
         App.player.video.pause()
+        // Al salir de superTV se vuelve a bloquear el contenido protegido.
+        if (com.supertv.app.ui.components.Parental.unlocked) {
+            com.supertv.app.ui.components.Parental.unlocked = false
+            if (Nav.top is Overlay.Live && App.player.channel?.let { App.prefs.isLocked(it.category, false) } == true) { App.player.stopVideo(); Nav.pop() }
+        }
     }
 
     override fun onStart() {
