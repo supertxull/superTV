@@ -72,6 +72,12 @@ class Prefs(ctx: Context) {
         writeList("custom", customLists)
     }
 
+    /** Borra "Recientes" (TV y radio), "Seguir viendo" y el último canal. */
+    fun clearHistory() {
+        recents = emptyList(); radioRecents = emptyList(); resume = emptyList()
+        sp.edit().remove("recents").remove("rrecents").remove("resume").remove("lastChannel").apply()
+    }
+
     fun replaceCustomLists(urls: List<String>) {
         customLists = urls
         writeList("custom", customLists)

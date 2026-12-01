@@ -29,6 +29,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Save
@@ -287,6 +288,14 @@ private fun ListsIORow() {
                 if (web.running) web.stop() else { web.start(ctx); if (!web.running) Toast.show("No hay conexión a la red de casa") }
             })
         }
+        Spacer(Modifier.height(10.dp))
+        var confirmAt by androidx.compose.runtime.remember { androidx.compose.runtime.mutableLongStateOf(0L) }
+        val n = App.prefs.recents.size + App.prefs.radioRecents.size + App.prefs.resume.size
+        IconButtonTv(Icons.Rounded.DeleteSweep, if (System.currentTimeMillis() - confirmAt < 4000) "Pulsa otra vez para confirmar" else "Borrar recientes y seguir viendo ($n)", onClick = {
+            if (n == 0) Toast.show("No hay nada que borrar")
+            else if (System.currentTimeMillis() - confirmAt < 4000) { App.prefs.clearHistory(); confirmAt = 0L; Toast.show("Recientes y seguir viendo borrados") }
+            else { confirmAt = System.currentTimeMillis(); Toast.show("Pulsa otra vez para borrar el historial") }
+        })
         if (web.running) {
             Spacer(Modifier.height(10.dp))
             Column(Modifier.clip(RoundedCornerShape(14.dp)).background(C.accentDeep).padding(16.dp)) {
