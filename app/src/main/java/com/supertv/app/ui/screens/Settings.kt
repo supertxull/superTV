@@ -90,7 +90,9 @@ fun SettingsScreen() {
                 }
             }
         }
-        item("srcT") { SectionTitle("Fuentes de canales", "las listas se actualizan solas cada 6 horas") }
+        item("ioT") { SectionTitle("Mis listas propias", "importar, exportar o escribirlas desde el móvil") }
+        item("io") { ListsIORow() }
+        item("srcT") { SectionTitle("Fuentes de canales", "las listas se actualizan solas cada 6 horas", Modifier.padding(top = 16.dp)) }
         items(ch.sources.filter { !it.adult }, key = { it.id }) { s ->
             val on = s.id !in p.disabledSources
             val st = ch.status[s.id]
@@ -124,7 +126,7 @@ fun SettingsScreen() {
                         url, { url = it }, singleLine = true, textStyle = T.title, cursorBrush = SolidColor(C.accent),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
                         keyboardActions = KeyboardActions(onDone = { }),
-                        modifier = Modifier.fillMaxWidth().onFocusChanged { urlFocused = it.isFocused },
+                        modifier = Modifier.fillMaxWidth().onFocusChanged { urlFocused = it.isFocused }.then(com.supertv.app.ui.components.dpadEscape()),
                     )
                 }
                 Spacer(Modifier.width(10.dp))
@@ -134,7 +136,6 @@ fun SettingsScreen() {
                 })
             }
         }
-        item("io") { ListsIORow() }
         item("upd2") {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 6.dp)) {
                 IconButtonTv(Icons.Rounded.Refresh, if (ch.loading) "Actualizando…" else "Actualizar listas ahora", onClick = {

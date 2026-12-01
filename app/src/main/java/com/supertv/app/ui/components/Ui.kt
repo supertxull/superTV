@@ -19,6 +19,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
 import com.supertv.app.ui.theme.C
 import com.supertv.app.ui.theme.T
@@ -44,6 +46,20 @@ fun ToastHost(modifier: Modifier = Modifier) {
             Box(Modifier.padding(top = 18.dp).clip(RoundedCornerShape(24.dp)).background(C.raised).padding(horizontal = 20.dp, vertical = 10.dp)) {
                 Text(msg ?: "", style = T.title)
             }
+        }
+    }
+}
+
+/** Permite salir de un cuadro de texto con las flechas ↑↓ del mando (si no, el foco se queda atrapado). */
+@Composable
+fun dpadEscape(): Modifier {
+    val fm = androidx.compose.ui.platform.LocalFocusManager.current
+    return Modifier.onPreviewKeyEvent { e ->
+        if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) return@onPreviewKeyEvent false
+        when (e.nativeKeyEvent.keyCode) {
+            android.view.KeyEvent.KEYCODE_DPAD_DOWN -> { fm.moveFocus(androidx.compose.ui.focus.FocusDirection.Down); true }
+            android.view.KeyEvent.KEYCODE_DPAD_UP -> { fm.moveFocus(androidx.compose.ui.focus.FocusDirection.Up); true }
+            else -> false
         }
     }
 }

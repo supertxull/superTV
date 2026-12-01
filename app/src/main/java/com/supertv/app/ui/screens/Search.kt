@@ -83,7 +83,7 @@ fun SearchScreen() {
                         BasicTextField(
                             q, { q = it }, singleLine = true, textStyle = T.h2, cursorBrush = SolidColor(C.accent),
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { }),
-                            modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
+                            modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }.then(com.supertv.app.ui.components.dpadEscape()),
                         )
                     }
                 }
