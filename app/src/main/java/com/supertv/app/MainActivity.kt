@@ -55,6 +55,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        App.scope.launch { App.library.scan() }
         when (Nav.top) {
             is Overlay.Live -> App.player.retry()
             is Overlay.Local -> App.player.video.play()

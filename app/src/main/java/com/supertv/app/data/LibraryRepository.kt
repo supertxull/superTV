@@ -41,7 +41,11 @@ data class MediaFile(
     val poster: Uri? = null,
 ) {
     val key: String get() = uri.toString()
-    val art: Uri? get() = if (kind == Kind.AUDIO && albumId > 0) ContentUris.withAppendedId(Uri.parse("content://media/external/audio/albumart"), albumId) else null
+    val art: Uri? get() = when {
+        kind == Kind.AUDIO && albumId > 0 -> ContentUris.withAppendedId(Uri.parse("content://media/external/audio/albumart"), albumId)
+        kind == Kind.AUDIO -> poster
+        else -> null
+    }
 }
 
 data class Show(val name: String, val poster: Uri?, val episodes: List<MediaFile>) {
@@ -66,7 +70,10 @@ class LibraryRepository(private val ctx: Context) {
 
     val recent: List<MediaFile> get() = (movies + shows.flatMap { it.episodes }).sortedByDescending { it.added }.take(20)
 
+    fun hasAllFiles(): Boolean = Build.VERSION.SDK_INT >= 30 && android.os.Environment.isExternalStorageManager()
+
     fun hasPermission(): Boolean {
+        if (hasAllFiles()) return true
         val perms = permissions()
         return perms.any { ContextCompat.checkSelfPermission(ctx, it) == PackageManager.PERMISSION_GRANTED }
     }
@@ -76,9 +83,12 @@ class LibraryRepository(private val ctx: Context) {
     else arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
 
     fun rescanDisks(done: () -> Unit) {
-        val roots = drives.mapNotNull { it.path }.filter { File(it).canRead() }
-        if (roots.isEmpty()) { done(); return }
-        MediaScannerConnection.scanFile(ctx, roots.toTypedArray(), null) { _, _ -> }
+        Thread {
+            val files = ArrayList<File>()
+            drives.mapNotNull { it.path }.map { File(it) }.filter { it.canRead() }.forEach { walk(it, 0, files) }
+            val media = files.filter { kindOf(it.name) != null }.map { it.path }.take(5000)
+            if (media.isNotEmpty()) MediaScannerConnection.scanFile(ctx, media.toTypedArray(), null) { _, _ -> }
+        }.start()
         done()
     }
 
@@ -100,22 +110,51 @@ class LibraryRepository(private val ctx: Context) {
         val songs: List<MediaFile>, val photos: Map<String, List<MediaFile>>, val drives: List<Drive>,
     )
 
+    private val videoExt = setOf("mkv", "mp4", "m4v", "avi", "mov", "ts", "m2ts", "mts", "webm", "flv", "mpg", "mpeg", "3gp", "divx", "ogv")
+    private val audioExt = setOf("mp3", "flac", "m4a", "aac", "ogg", "opus", "wav", "alac", "wma")
+    private val imageExt = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic")
+
+    private fun kindOf(name: String): Kind? = when (name.substringAfterLast('.', "").lowercase()) {
+        in videoExt -> Kind.VIDEO
+        in audioExt -> Kind.AUDIO
+        in imageExt -> Kind.PHOTO
+        else -> null
+    }
+
+    /** Recorre las carpetas del disco (por si Android no ha indexado el USB). */
+    private fun walk(dir: File, depth: Int, out: MutableList<File>) {
+        if (depth > 10 || out.size > 60_000) return
+        val list = try { dir.listFiles() } catch (e: Exception) { null } ?: return
+        for (f in list) {
+            val n = f.name
+            if (n.startsWith(".") || n.startsWith("$") || n.equals("Android", true) || n.equals("LOST.DIR", true) || n.equals("System Volume Information", true)) continue
+            if (f.isDirectory) walk(f, depth + 1, out) else if (kindOf(n) != null) out += f
+        }
+    }
+
+    private fun safeQuery(cr: android.content.ContentResolver, uri: Uri, proj: Array<String>, sel: String?, args: Array<String>?, order: String?): android.database.Cursor? =
+        try { cr.query(uri, proj, sel, args, order) } catch (e: Exception) { null }
+
     private fun doScan(): Result {
         val cr = ctx.contentResolver
         val drives = readDrives()
+        val walked = ArrayList<File>()
+        drives.filter { it.removable }.mapNotNull { it.path }.map { File(it) }.filter { it.canRead() }.forEach { walk(it, 0, walked) }
+        val seen = HashSet<String>()
 
         // 1) Carátulas: poster.jpg, folder.jpg, cover.jpg o <nombre>-poster.jpg (convención de Kodi/Plex)
         val posterByDir = HashMap<String, Uri>()
         val posterByBase = HashMap<String, Uri>()
         val photos = LinkedHashMap<String, MutableList<MediaFile>>()
         val imgUri = if (Build.VERSION.SDK_INT >= 29) MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL) else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-        cr.query(imgUri, arrayOf("_id", "_display_name", "_data", "bucket_display_name", "date_added"), null, null, "date_added DESC")?.use { c ->
+        safeQuery(cr, imgUri, arrayOf("_id", "_display_name", "_data", "bucket_display_name", "date_added"), null, null, "date_added DESC")?.use { c ->
             val iId = c.getColumnIndex("_id"); val iName = c.getColumnIndex("_display_name"); val iData = c.getColumnIndex("_data")
             val iB = c.getColumnIndex("bucket_display_name"); val iAdd = c.getColumnIndex("date_added")
             while (c.moveToNext()) {
                 val name = c.getString(iName) ?: continue
                 val path = if (iData >= 0) c.getString(iData).orEmpty() else ""
                 val uri = ContentUris.withAppendedId(imgUri, c.getLong(iId))
+                seen += path
                 val lower = name.lowercase()
                 val base = lower.substringBeforeLast('.')
                 val dir = path.substringBeforeLast('/', "")
@@ -133,36 +172,56 @@ class LibraryRepository(private val ctx: Context) {
             }
         }
 
+        walked.filter { kindOf(it.name) == Kind.PHOTO && it.path !in seen }.forEach { f ->
+            val base = f.name.lowercase().substringBeforeLast('.')
+            val dir = f.parent.orEmpty()
+            val uri = Uri.fromFile(f)
+            when {
+                base in setOf("poster", "folder", "cover", "movie", "show") -> posterByDir[dir] = uri
+                base.endsWith("-poster") || base.endsWith("-cover") -> posterByBase["$dir/${base.substringBeforeLast('-')}"] = uri
+                base == "fanart" || base.endsWith("-fanart") || base.startsWith("season") -> Unit
+                else -> {
+                    val bucket = f.parentFile?.name ?: "Fotos"
+                    photos.getOrPut(bucket) { mutableListOf() }.add(MediaFile(uri, f.name, base, bucket, f.path, 0, 0, f.lastModified() / 1000, Kind.PHOTO))
+                }
+            }
+        }
+
         // 2) Vídeos
         val movies = ArrayList<MediaFile>(); val episodes = ArrayList<MediaFile>(); val others = ArrayList<MediaFile>()
+        fun addVideo(uri: Uri, name: String, path: String, folder: String, dur: Long, size: Long, added: Long) {
+            val base = name.substringBeforeLast('.')
+            val dir = path.substringBeforeLast('/', "")
+            val poster = posterByBase["$dir/${base.lowercase()}"] ?: posterByDir[dir]
+            val ep = Naming.episode(base, path)
+            val f = MediaFile(uri, name, base, folder, path, dur, size, added, Kind.VIDEO, poster = poster)
+            when {
+                ep != null -> {
+                    val showPoster = posterByDir[Naming.showDir(path)] ?: poster
+                    episodes += f.copy(kind = Kind.EPISODE, title = ep.title, show = ep.show, season = ep.season, episode = ep.episode, poster = showPoster)
+                }
+                dur == 0L || dur >= 20 * 60_000L -> {
+                    val (t, y) = Naming.movie(base, dir.substringAfterLast('/'))
+                    movies += f.copy(kind = Kind.MOVIE, title = t, year = y, duration = if (dur == 60_000L) 0 else dur)
+                }
+                else -> others += f.copy(title = Naming.pretty(base), duration = if (dur == 60_000L) 0 else dur)
+            }
+        }
         val vidUri = if (Build.VERSION.SDK_INT >= 29) MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL) else MediaStore.Video.Media.EXTERNAL_CONTENT_URI
-        cr.query(vidUri, arrayOf("_id", "_display_name", "_data", "bucket_display_name", "duration", "_size", "date_added"), null, null, null)?.use { c ->
+        safeQuery(cr, vidUri, arrayOf("_id", "_display_name", "_data", "bucket_display_name", "duration", "_size", "date_added"), null, null, null)?.use { c ->
             val iId = c.getColumnIndex("_id"); val iName = c.getColumnIndex("_display_name"); val iData = c.getColumnIndex("_data")
             val iB = c.getColumnIndex("bucket_display_name"); val iDur = c.getColumnIndex("duration"); val iSize = c.getColumnIndex("_size"); val iAdd = c.getColumnIndex("date_added")
             while (c.moveToNext()) {
                 val name = c.getString(iName) ?: continue
                 val path = if (iData >= 0) c.getString(iData).orEmpty() else ""
-                val uri = ContentUris.withAppendedId(vidUri, c.getLong(iId))
-                val dur = if (iDur >= 0) c.getLong(iDur) else 0
-                val folder = c.getString(iB) ?: ""
-                val base = name.substringBeforeLast('.')
-                val dir = path.substringBeforeLast('/', "")
-                val poster = posterByBase["$dir/${base.lowercase()}"] ?: posterByDir[dir]
-                val ep = Naming.episode(base, path)
-                val f = MediaFile(uri, name, base, folder, path, dur, if (iSize >= 0) c.getLong(iSize) else 0, c.getLong(iAdd), Kind.VIDEO, poster = poster)
-                when {
-                    ep != null -> {
-                        val showDir = Naming.showDir(path)
-                        val showPoster = posterByDir[showDir] ?: poster
-                        episodes += f.copy(kind = Kind.EPISODE, title = ep.title, show = ep.show, season = ep.season, episode = ep.episode, poster = showPoster)
-                    }
-                    dur == 0L || dur >= 20 * 60_000L -> {
-                        val (t, y) = Naming.movie(base, dir.substringAfterLast('/'))
-                        movies += f.copy(kind = Kind.MOVIE, title = t, year = y)
-                    }
-                    else -> others += f.copy(title = Naming.pretty(base))
-                }
+                seen += path
+                addVideo(ContentUris.withAppendedId(vidUri, c.getLong(iId)), name, path, c.getString(iB) ?: "",
+                    if (iDur >= 0) c.getLong(iDur) else 0, if (iSize >= 0) c.getLong(iSize) else 0, c.getLong(iAdd))
             }
+        }
+        walked.filter { kindOf(it.name) == Kind.VIDEO && it.path !in seen }.forEach { f ->
+            // Sin índice no sabemos la duración: los archivos pequeños van a "Otros vídeos".
+            addVideo(Uri.fromFile(f), f.name, f.path, f.parentFile?.name ?: "", if (f.length() < 150L * 1024 * 1024) 60_000 else 0, f.length(), f.lastModified() / 1000)
         }
         val shows = episodes.groupBy { it.show!!.lowercase() }.map { (_, eps) ->
             val sorted = eps.sortedWith(compareBy({ it.season }, { it.episode }))
@@ -172,13 +231,14 @@ class LibraryRepository(private val ctx: Context) {
         // 3) Música
         val songs = ArrayList<MediaFile>()
         val audUri = if (Build.VERSION.SDK_INT >= 29) MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL) else MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
-        cr.query(audUri, arrayOf("_id", "_display_name", "_data", "title", "artist", "album", "album_id", "duration", "track", "date_added", "bucket_display_name"),
+        safeQuery(cr, audUri, arrayOf("_id", "_display_name", "_data", "title", "artist", "album", "album_id", "duration", "track", "date_added", "bucket_display_name"),
             "duration > 30000", null, null)?.use { c ->
             val iId = c.getColumnIndex("_id"); val iName = c.getColumnIndex("_display_name"); val iData = c.getColumnIndex("_data")
             val iT = c.getColumnIndex("title"); val iAr = c.getColumnIndex("artist"); val iAl = c.getColumnIndex("album"); val iAlId = c.getColumnIndex("album_id")
             val iDur = c.getColumnIndex("duration"); val iTr = c.getColumnIndex("track"); val iAdd = c.getColumnIndex("date_added"); val iB = c.getColumnIndex("bucket_display_name")
             while (c.moveToNext()) {
                 val name = c.getString(iName) ?: continue
+                if (iData >= 0) seen += c.getString(iData).orEmpty()
                 val artist = c.getString(iAr)?.takeIf { it.isNotBlank() && it != "<unknown>" } ?: "Artista desconocido"
                 val folder = if (iB >= 0) c.getString(iB).orEmpty() else ""
                 val album = c.getString(iAl)?.takeIf { it.isNotBlank() } ?: folder.ifBlank { "Sin álbum" }
@@ -189,6 +249,20 @@ class LibraryRepository(private val ctx: Context) {
                 )
             }
         }
+        walked.filter { kindOf(it.name) == Kind.AUDIO && it.path !in seen }.forEach { f ->
+            // Sin etiquetas leídas: álbum = carpeta, artista = carpeta superior (estructura Artista/Álbum/canción).
+            val album = f.parentFile?.name ?: "Sin álbum"
+            val artist = f.parentFile?.parentFile?.name?.takeIf { it.isNotBlank() && !it.contains(':') && it.length > 1 } ?: "Artista desconocido"
+            val num = Regex("^(\\d{1,3})").find(f.name)?.value?.toIntOrNull() ?: 0
+            songs += MediaFile(
+                Uri.fromFile(f), f.name, Naming.pretty(f.name.substringBeforeLast('.').replace(Regex("^\\d{1,3}[\\s._-]+"), "")), album, f.path,
+                0, f.length(), f.lastModified() / 1000, Kind.AUDIO, artist = artist, album = album, track = num, poster = posterByDir[f.parent.orEmpty()],
+            )
+        }
+        // Que Android indexe lo encontrado a mano, para la próxima vez.
+        val unindexed = walked.filter { it.path !in seen }.map { it.path }.take(3000)
+        if (unindexed.isNotEmpty()) try { MediaScannerConnection.scanFile(ctx, unindexed.toTypedArray(), null) { _, _ -> } } catch (_: Exception) { }
+
         val albums = songs.groupBy { "${it.album}|${it.artist}".lowercase() }.map { (_, t) ->
             val s = t.sortedWith(compareBy({ it.track }, { it.fileName }))
             Album(s.first().album!!, s.first().artist!!, s.first().art, s)

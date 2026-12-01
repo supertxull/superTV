@@ -84,6 +84,9 @@ fun LibraryScreen() {
             Icons.Rounded.Usb, "Conecta tu disco duro",
             "superTV necesita permiso para leer tus vídeos, música y fotos. Después ordenará automáticamente películas, series por temporadas, álbumes y fotos.",
         ) { IconButtonTv(Icons.Rounded.FolderOpen, "Dar permiso", onClick = { launcher.launch(lib.permissions()) }, accent = true) }
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            while (!granted) { kotlinx.coroutines.delay(1500); if (lib.hasPermission()) { granted = true; lib.scan() } }
+        }
         return
     }
     val tabs = listOf(
@@ -112,6 +115,8 @@ fun LibraryScreen() {
                 }
             }
             Spacer(Modifier.width(10.dp))
+            val ctx = LocalContext.current
+            if (needsAllFiles()) { IconButtonTv(Icons.Rounded.Usb, "Acceso completo", onClick = { requestAllFiles(ctx) }); Spacer(Modifier.width(8.dp)) }
             IconButtonTv(Icons.Rounded.Refresh, if (lib.scanning) "Leyendo…" else "Releer disco", onClick = {
                 Toast.show("Buscando contenido nuevo…")
                 lib.rescanDisks { App.scope.launch { delay(3000); lib.scan() } }
@@ -156,10 +161,30 @@ fun LibraryScreen() {
 private val gridPad = PaddingValues(start = 6.dp, end = 6.dp, top = 8.dp, bottom = 60.dp)
 
 @Composable
-private fun NoContent(what: String) = EmptyState(
-    Icons.Rounded.FolderOpen, "No encuentro $what",
-    "Conecta el disco por USB y pulsa «Releer disco». Consejo: guarda cada película en su carpeta con un poster.jpg y las series como «Serie/Temporada 1/Serie S01E01.mkv».",
-)
+private fun NoContent(what: String) {
+    val ctx = LocalContext.current
+    EmptyState(
+        Icons.Rounded.FolderOpen, "No encuentro $what",
+        "Conecta el disco por USB y pulsa «Releer disco». Si sigue sin aparecer, pulsa «Acceso completo al disco» y activa el permiso para superTV.",
+    ) { if (needsAllFiles()) IconButtonTv(Icons.Rounded.Usb, "Acceso completo al disco", onClick = { requestAllFiles(ctx) }, accent = true) }
+}
+
+fun needsAllFiles(): Boolean = android.os.Build.VERSION.SDK_INT >= 30 && !App.library.hasAllFiles()
+
+/** Abre el ajuste de Android "Acceso a todos los archivos" (si la TV Box lo tiene). */
+fun requestAllFiles(ctx: android.content.Context) {
+    if (android.os.Build.VERSION.SDK_INT < 30) return
+    val pkg = android.net.Uri.parse("package:${ctx.packageName}")
+    val tries = listOf(
+        android.content.Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, pkg),
+        android.content.Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION),
+        android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg),
+    )
+    for (i in tries) {
+        try { ctx.startActivity(i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); Toast.show("Activa el permiso para superTV y vuelve con ATRÁS"); return } catch (_: Exception) { }
+    }
+    Toast.show("Esta TV Box no permite dar acceso completo; usaré el índice de Android")
+}
 
 @Composable
 private fun MediaGrid(list: List<MediaFile>, onClick: (MediaFile) -> Unit) {
