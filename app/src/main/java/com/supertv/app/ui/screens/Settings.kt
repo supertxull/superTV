@@ -291,10 +291,10 @@ private fun ListsIORow() {
         Spacer(Modifier.height(10.dp))
         var confirmAt by androidx.compose.runtime.remember { androidx.compose.runtime.mutableLongStateOf(0L) }
         val n = App.prefs.recents.size + App.prefs.radioRecents.size + App.prefs.resume.size
-        IconButtonTv(Icons.Rounded.DeleteSweep, if (System.currentTimeMillis() - confirmAt < 4000) "Pulsa otra vez para confirmar" else "Borrar recientes y seguir viendo ($n)", onClick = {
-            if (n == 0) Toast.show("No hay nada que borrar")
-            else if (System.currentTimeMillis() - confirmAt < 4000) { App.prefs.clearHistory(); confirmAt = 0L; Toast.show("Recientes y seguir viendo borrados") }
-            else { confirmAt = System.currentTimeMillis(); Toast.show("Pulsa otra vez para borrar el historial") }
+        IconButtonTv(Icons.Rounded.DeleteSweep, if (System.currentTimeMillis() - confirmAt < 4000) "Pulsa otra vez para confirmar" else "Limpiar historial ($n)", onClick = {
+            if (n == 0) Toast.show("El historial ya está vacío")
+            else if (System.currentTimeMillis() - confirmAt < 4000) { App.prefs.clearHistory(); confirmAt = 0L; Toast.show("Historial limpio: recientes y seguir viendo borrados") }
+            else { confirmAt = System.currentTimeMillis(); Toast.show("Pulsa otra vez para limpiar el historial") }
         })
         if (web.running) {
             Spacer(Modifier.height(10.dp))
