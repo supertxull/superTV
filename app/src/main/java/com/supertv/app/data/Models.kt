@@ -37,6 +37,7 @@ data class Source(
     val spain: Boolean,
     val mirrors: List<String> = emptyList(),
     val adult: Boolean = false,
+    val category: String? = null,
 )
 
 data class Programme(val start: Long, val stop: Long, val title: String, val desc: String?)
@@ -45,6 +46,7 @@ data class SourceStatus(val count: Int, val ok: Boolean, val message: String, va
 
 object Cat {
     const val FAVS = "★ Favoritos"
+    const val FAVS_MUSIC = "★ Favoritos de música"
     const val RECENT = "Recientes"
     const val ALL = "Todos los canales"
     const val GENERAL = "Generalistas"

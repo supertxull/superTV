@@ -50,7 +50,7 @@ fun ChannelCard(
     val fav = c.id in App.prefs.favorites
     val (now, _) = App.epg.nowNext(c, Ticker.now)
     TvCard(
-        onClick = onClick, onLongClick = { App.prefs.toggleFavorite(c.id); Toast.show(if (c.id in App.prefs.favorites) "★ ${c.name} añadido a favoritos" else "${c.name} quitado de favoritos") },
+        onClick = onClick, onLongClick = { App.prefs.toggleFavorite(c.id); Toast.show(favMsg(c)) },
         onFocus = onFocus, modifier = modifier.width(width.dp).height((width * 0.62f).dp), bg = C.panel,
     ) { f ->
         Box(Modifier.fillMaxSize().background(C.cardShine))

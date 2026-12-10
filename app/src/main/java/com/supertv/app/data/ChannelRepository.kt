@@ -54,7 +54,8 @@ class ChannelRepository(private val ctx: Context) {
                 val m = s.optJSONArray("mirrors")
                 Source(s.getString("id"), s.optString("name"), s.optString("short", s.optString("name")), s.getString("url"),
                     s.optString("epg"), s.optInt("priority", 5), s.optBoolean("enabled", true), s.optBoolean("spain", true),
-                    if (m == null) emptyList() else (0 until m.length()).map { i -> m.getString(i) }, s.optBoolean("adult", false))
+                    if (m == null) emptyList() else (0 until m.length()).map { i -> m.getString(i) }, s.optBoolean("adult", false),
+                    s.optString("category").ifBlank { null })
             }
         }
         val custom = App.prefs.customLists.mapIndexed { i, u -> Source("user$i", "Mi lista ${i + 1}", "Mi lista", u, "", 5, true, true) }
@@ -140,7 +141,7 @@ class ChannelRepository(private val ctx: Context) {
                         id = key,
                         name = cleanName(e.name),
                         logo = e.attrs["tvg-logo"]?.takeIf { it.isNotBlank() },
-                        category = if (adult) Cat.ADULT else Cat.classify(group, e.name, src.spain),
+                        category = if (adult) Cat.ADULT else src.category ?: Cat.classify(group, e.name, src.spain),
                         group = group,
                         tvgId = e.attrs["tvg-id"]?.takeIf { it.isNotBlank() },
                         streams = listOf(stream),
@@ -172,13 +173,17 @@ class ChannelRepository(private val ctx: Context) {
         return Cat.ORDER.filter { it in cats && (App.prefs.isLocked(it, open) || it == Cat.ADULT) }
     }
 
+    /** Canales de música que solo vienen de listas internacionales (no en castellano). */
+    fun isWorldOnly(c: Channel): Boolean = c.streams.all { s -> sources.firstOrNull { it.id == s.sourceId }?.spain == false }
+
     fun sourceName(id: String): String = sources.firstOrNull { it.id == id }?.short ?: id
 
     fun inCategory(cat: String): List<Channel> {
         val v = visible()
         val p = App.prefs
         return when {
-            cat == Cat.FAVS -> v.filter { it.id in p.favorites }
+            cat == Cat.FAVS -> v.filter { it.id in p.favorites && it.category != Cat.MUSIC }
+            cat == Cat.FAVS_MUSIC -> v.filter { it.id in p.favorites && it.category == Cat.MUSIC }
             cat == Cat.RECENT -> p.recents.mapNotNull { id -> v.firstOrNull { it.id == id } }
             cat == Cat.ALL -> v
             cat.startsWith("src:") -> v.filter { cat.removePrefix("src:") in it.sources }

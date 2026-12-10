@@ -53,7 +53,10 @@ private val genreColors = listOf(
 @Composable
 fun MusicScreen() {
     val v = App.channels.visible()
-    val clips = v.filter { it.category == Cat.MUSIC }
+    val allClips = v.filter { it.category == Cat.MUSIC }
+    val favClips = allClips.filter { it.id in App.prefs.favorites }
+    val clips = allClips.filter { !App.channels.isWorldOnly(it) }
+    val world = allClips.filter { App.channels.isWorldOnly(it) }
     var genre by remember { mutableStateOf<String?>(null) }
     var genreList by remember { mutableStateOf<List<Channel>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
@@ -69,11 +72,27 @@ fun MusicScreen() {
                 Text("Canales de videoclips en directo, radios musicales de toda España y tu propia colección.", style = T.body)
             }
         }
+        if (favClips.isNotEmpty()) item("favclips") {
+            Column {
+                SectionTitle("Tus favoritos de música", "mantén OK para quitar")
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(vertical = 8.dp, horizontal = 4.dp)) {
+                    items(favClips, key = { it.id }) { c -> ChannelCard(c, onClick = { Nav.openChannel(favClips, c) }) }
+                }
+            }
+        }
         if (clips.isNotEmpty()) item("clips") {
             Column {
-                SectionTitle("Videoclips en directo", "${clips.size} canales")
+                SectionTitle("Videoclips en castellano", "${clips.size} canales")
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(vertical = 8.dp, horizontal = 4.dp)) {
                     items(clips, key = { it.id }) { c -> ChannelCard(c, onClick = { Nav.openChannel(clips, c) }) }
+                }
+            }
+        }
+        if (world.isNotEmpty()) item("world") {
+            Column {
+                SectionTitle("Videoclips de todo el mundo", "${world.size} canales")
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(vertical = 8.dp, horizontal = 4.dp)) {
+                    items(world, key = { it.id }) { c -> ChannelCard(c, onClick = { Nav.openChannel(world, c) }) }
                 }
             }
         }

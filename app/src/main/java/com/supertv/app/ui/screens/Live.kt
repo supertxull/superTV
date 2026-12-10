@@ -64,6 +64,7 @@ fun liveCategories(): List<Pair<String, String>> {
     val present = v.map { it.category }.toSet()
     val out = ArrayList<Pair<String, String>>()
     out += Cat.FAVS to Cat.FAVS
+    out += Cat.FAVS_MUSIC to Cat.FAVS_MUSIC
     out += Cat.RECENT to Cat.RECENT
     out += Cat.ALL to Cat.ALL
     Cat.ORDER.filter { it in present }.forEach { out += it to it }
@@ -103,7 +104,7 @@ fun LiveScreen() {
         LazyColumn(Modifier.width(206.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(6.dp)) {
             items(cats, key = { it.first }) { (id, label) ->
                 val sel = id == cat
-                val n = if (id == Cat.FAVS || id == Cat.RECENT || id == Cat.ALL || id.startsWith("src:")) null else App.channels.visible().count { it.category == id }
+                val n = if (id == Cat.FAVS || id == Cat.FAVS_MUSIC || id == Cat.RECENT || id == Cat.ALL || id.startsWith("src:")) null else App.channels.visible().count { it.category == id }
                 TvCard(
                     onClick = {
                         Nav.liveCategory = id
@@ -130,13 +131,13 @@ fun LiveScreen() {
                     Icons.Rounded.TvOff,
                     when {
                         cat in App.channels.lockedPresent() && list.isEmpty() -> "Categoría bloqueada"
-                        cat == Cat.FAVS -> "Aún no tienes favoritos"
+                        cat == Cat.FAVS || cat == Cat.FAVS_MUSIC -> "Aún no tienes favoritos aquí"
                         App.channels.loading -> "Cargando canales…"
                         else -> "Nada por aquí"
                     },
                     when {
                         cat in App.channels.lockedPresent() && list.isEmpty() -> "Pulsa OK sobre la categoría e introduce el PIN para verla."
-                        cat == Cat.FAVS -> "En cualquier canal, mantén pulsado OK (o la tecla MENÚ) para añadirlo a favoritos."
+                        cat == Cat.FAVS || cat == Cat.FAVS_MUSIC -> "En cualquier canal, mantén pulsado OK (o la tecla MENÚ) para añadirlo a favoritos."
                         else -> "Prueba con otra categoría."
                     },
                 )
@@ -205,7 +206,7 @@ fun ChannelRow(c: Channel, onClick: () -> Unit, onFocus: () -> Unit, focusReques
     val fav = c.id in App.prefs.favorites
     TvCard(
         onClick = onClick, onFocus = onFocus, focusRequester = focusRequester,
-        onLongClick = { App.prefs.toggleFavorite(c.id); Toast.show(if (c.id in App.prefs.favorites) "★ ${c.name} en favoritos" else "${c.name} quitado de favoritos") },
+        onLongClick = { App.prefs.toggleFavorite(c.id); Toast.show(favMsg(c)) },
         modifier = Modifier.fillMaxWidth().height(58.dp), shape = RoundedCornerShape(12.dp), focusScale = 1.03f, glow = false,
         bg = if (playing) C.accentDeep else C.panel,
     ) { f ->

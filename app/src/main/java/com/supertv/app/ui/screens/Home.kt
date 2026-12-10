@@ -114,10 +114,10 @@ fun HomeScreen() {
                     }
                 }
             }
-            channelRow("Tus favoritos", ch.filter { it.id in p.favorites }) { hero = it }
+            channelRow("Tus favoritos", ch.filter { it.id in p.favorites && it.category != Cat.MUSIC }) { hero = it }
             channelRow("Imprescindibles de la TDT", ch.filter { it.category == Cat.GENERAL }.take(30)) { hero = it }
             channelRow("Noticias 24 horas", ch.filter { it.category == Cat.NEWS }.take(30)) { hero = it }
-            channelRow("Videoclips y música en directo", ch.filter { it.category == Cat.MUSIC }.take(40)) { hero = it }
+            channelRow("Videoclips y música en directo", ch.filter { it.category == Cat.MUSIC && !App.channels.isWorldOnly(it) }.take(40)) { hero = it }
 
             val radios = (p.radioFavorites.mapNotNull { App.radio.find(it) } + App.radio.musicStations.take(20)).distinctBy { it.id }
             if (radios.isNotEmpty()) item("radio") {

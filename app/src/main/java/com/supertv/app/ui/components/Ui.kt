@@ -63,3 +63,9 @@ fun dpadEscape(): Modifier {
         }
     }
 }
+
+fun favMsg(c: com.supertv.app.data.Channel): String {
+    val music = c.category == com.supertv.app.data.Cat.MUSIC
+    val list = if (music) "favoritos de música" else "favoritos"
+    return if (c.id in com.supertv.app.App.prefs.favorites) "★ ${c.name} añadido a $list" else "${c.name} quitado de $list"
+}

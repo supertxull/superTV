@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "tv": [
     {
       "id": "tdt",
@@ -65,6 +65,17 @@
       "priority": 9,
       "enabled": true,
       "spain": false
+    },
+    {
+      "id": "iptvmusic",
+      "name": "Música de todo el mundo (iptv-org)",
+      "short": "Música mundo",
+      "url": "https://iptv-org.github.io/iptv/categories/music.m3u",
+      "epg": "",
+      "priority": 10,
+      "enabled": true,
+      "spain": false,
+      "category": "Música"
     }
   ],
   "radio": [
