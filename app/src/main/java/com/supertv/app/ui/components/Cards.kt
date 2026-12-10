@@ -98,9 +98,10 @@ fun RadioCard(c: Channel, onClick: () -> Unit, modifier: Modifier = Modifier, on
 fun PosterCard(
     title: String, subtitle: String?, poster: Uri?, videoFrame: Uri?, onClick: () -> Unit,
     modifier: Modifier = Modifier, onFocus: (() -> Unit)? = null, progress: Float? = null, width: Int = 128,
+    focusRequester: androidx.compose.ui.focus.FocusRequester? = null,
 ) {
     val ctx = LocalContext.current
-    TvCard(onClick = onClick, onFocus = onFocus, modifier = modifier.width(width.dp).height((width * 1.5f).dp), shape = RoundedCornerShape(12.dp)) { f ->
+    TvCard(onClick = onClick, onFocus = onFocus, focusRequester = focusRequester, modifier = modifier.width(width.dp).height((width * 1.5f).dp), shape = RoundedCornerShape(12.dp)) { f ->
         Box(Modifier.fillMaxSize().background(C.cardShine))
         Icon(Icons.Rounded.Movie, null, tint = C.border, modifier = Modifier.align(Alignment.Center).size(40.dp))
         val thumb = if (poster == null) rememberThumb(videoFrame) else null

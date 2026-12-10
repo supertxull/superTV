@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.FolderOpen
@@ -127,10 +128,8 @@ fun LibraryScreen() {
         }
         when (Nav.libraryTab) {
             0 -> if (lib.movies.isEmpty()) NoContent("películas") else MediaGrid(lib.movies) { Nav.openLocal(listOf(it), 0) }
-            1 -> if (lib.shows.isEmpty()) NoContent("series") else LazyVerticalGrid(GridCells.Adaptive(128.dp), contentPadding = gridPad, horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                items(lib.shows, key = { it.name }) { s ->
-                    PosterCard(s.name, "${s.seasons.size} temp. · ${s.episodes.size} episodios", s.poster, s.episodes.first().uri, onClick = { Nav.openShow(s) })
-                }
+            1 -> if (lib.shows.isEmpty()) NoContent("series") else LetterGrid(lib.shows, key = { it.name }, title = { it.name }, header = { ResumeRow(episodes = true) }) { s, fr ->
+                PosterCard(s.name, "${s.seasons.size} temp. · ${s.episodes.size} episodios", s.poster, s.episodes.first().uri, onClick = { Nav.openShow(s) }, focusRequester = fr)
             }
             2 -> if (lib.albums.isEmpty()) NoContent("música") else Column {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 8.dp)) {
@@ -186,13 +185,84 @@ fun requestAllFiles(ctx: android.content.Context) {
 
 @Composable
 private fun MediaGrid(list: List<MediaFile>, onClick: (MediaFile) -> Unit) {
-    LazyVerticalGrid(GridCells.Adaptive(128.dp), contentPadding = gridPad, horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        items(list, key = { it.key }) { f ->
-            val r = App.prefs.resume.firstOrNull { it.uri == f.key }
-            PosterCard(
-                f.title, listOfNotNull(f.year?.toString(), if (f.duration > 0) fmtTime(f.duration) else null).joinToString(" · ").ifBlank { null },
-                f.poster, f.uri, onClick = { onClick(f) }, progress = r?.let { it.position.toFloat() / it.duration.coerceAtLeast(1) },
-            )
+    LetterGrid(list, key = { it.key }, title = { it.title }, header = { ResumeRow(episodes = false) }) { f, fr ->
+        val r = App.prefs.resume.firstOrNull { it.uri == f.key }
+        PosterCard(
+            f.title, listOfNotNull(f.year?.toString(), if (f.duration > 0) fmtTime(f.duration) else null).joinToString(" · ").ifBlank { null },
+            f.poster, f.uri, onClick = { onClick(f) }, progress = r?.let { it.position.toFloat() / it.duration.coerceAtLeast(1) },
+            focusRequester = fr,
+        )
+    }
+}
+
+/** Primera letra para el índice: sin tildes, en mayúscula; números y símbolos van a «#». */
+private fun initialOf(t: String): Char {
+    val c = com.supertv.app.data.Cat.norm(t.trim().removePrefix("el ").removePrefix("El ")).firstOrNull()?.uppercaseChar() ?: '#'
+    return if (c in 'A'..'Z') c else '#'
+}
+
+/**
+ * Cuadrícula con barra de letras encima: al pulsar una letra salta a lo que empieza por ella.
+ * En la cabecera (que se desplaza con la cuadrícula) va "Seguir viendo".
+ */
+@Composable
+private fun <T> LetterGrid(
+    list: List<T>, key: (T) -> String, title: (T) -> String,
+    header: @Composable () -> Unit,
+    card: @Composable (T, androidx.compose.ui.focus.FocusRequester?) -> Unit,
+) {
+    val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var target by remember { androidx.compose.runtime.mutableIntStateOf(-1) }
+    val fr = remember { androidx.compose.ui.focus.FocusRequester() }
+    val initials = remember(list) { list.map { initialOf(title(it)) } }
+    val letters = remember(initials) { initials.distinct().sortedBy { if (it == '#') ' ' else it } }
+    LaunchedEffect(target) {
+        if (target >= 0) { delay(120); try { fr.requestFocus() } catch (_: Exception) { } }
+    }
+    Column {
+        if (list.size > 20 && letters.size > 1) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)) {
+                items(letters) { l ->
+                    TvCard(
+                        onClick = {
+                            val idx = initials.indexOf(l)
+                            if (idx >= 0) scope.launch { gridState.scrollToItem(idx + 1); target = -1; target = idx }
+                        },
+                        shape = RoundedCornerShape(10.dp), glow = false, focusScale = 1.12f, focusedBg = C.accent,
+                        modifier = Modifier.size(width = 34.dp, height = 34.dp),
+                    ) { f -> Text("$l", style = T.title.copy(color = if (f) C.bg else C.text), modifier = Modifier.align(Alignment.Center)) }
+                }
+            }
+        }
+        LazyVerticalGrid(
+            GridCells.Adaptive(128.dp), state = gridState, contentPadding = gridPad,
+            horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            item(key = "header", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { header() }
+            itemsIndexed(list, key = { _, it -> key(it) }) { i, it -> card(it, if (i == target) fr else null) }
+        }
+    }
+}
+
+/** "Seguir viendo" de Mi disco: lo que dejaste a medias (películas o capítulos). */
+@Composable
+private fun ResumeRow(episodes: Boolean) {
+    val entries = App.prefs.resume.mapNotNull { r -> findLocal(r.uri)?.let { it to r } }
+        .filter { (f, _) -> (f.kind == com.supertv.app.data.Kind.EPISODE) == episodes }
+        .take(15)
+    if (entries.isEmpty()) return
+    Column(Modifier.padding(bottom = 8.dp)) {
+        Text("Seguir viendo", style = T.h2, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(vertical = 6.dp, horizontal = 4.dp)) {
+            items(entries, key = { it.second.uri }) { (f, r) ->
+                PosterCard(
+                    if (episodes) f.show ?: f.title else f.title,
+                    if (episodes) "T${f.season} · E${f.episode} · quedan ${fmtTime(r.duration - r.position)}" else "Quedan ${fmtTime(r.duration - r.position)}",
+                    f.poster, f.uri, width = 112, progress = r.position.toFloat() / r.duration.coerceAtLeast(1),
+                    onClick = { openLocalFile(f) },
+                )
+            }
         }
     }
 }
