@@ -115,28 +115,6 @@ fun SettingsScreen() {
                 }) else null,
             )
         }
-        item("add") {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
-                Box(
-                    Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(24.dp)).background(C.panel)
-                        .border(2.dp, if (urlFocused) C.accent else C.border, RoundedCornerShape(24.dp)).padding(horizontal = 18.dp),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    if (url.isEmpty()) Text("Añadir tu propia lista M3U: escribe aquí su dirección (http…)", style = T.body.copy(color = C.dim))
-                    BasicTextField(
-                        url, { url = it }, singleLine = true, textStyle = T.title, cursorBrush = SolidColor(C.accent),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
-                        keyboardActions = KeyboardActions(onDone = { }),
-                        modifier = Modifier.fillMaxWidth().onFocusChanged { urlFocused = it.isFocused }.then(com.supertv.app.ui.components.dpadEscape()),
-                    )
-                }
-                Spacer(Modifier.width(10.dp))
-                IconButtonTv(Icons.Rounded.Add, "Añadir", onClick = {
-                    if (url.startsWith("http")) { p.addCustomList(url); url = ""; Toast.show("Lista añadida, cargando…"); App.scope.launch { ch.load(true) } }
-                    else Toast.show("La dirección debe empezar por http")
-                })
-            }
-        }
         item("upd2") {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 6.dp)) {
                 IconButtonTv(Icons.Rounded.Refresh, if (ch.loading) "Actualizando…" else "Actualizar listas ahora", onClick = {
@@ -217,6 +195,29 @@ fun SettingsScreen() {
                     "salta a otra fuente o se oculta. Las fuentes se pueden cambiar sin reinstalar desde config/sources.json en GitHub.",
                 style = T.body, modifier = Modifier.width(820.dp),
             )
+        }
+        item("addT") { SectionTitle("Añadir una lista escribiendo su dirección", "abre el teclado; más cómodo: «Editar desde el móvil»", Modifier.padding(top = 16.dp)) }
+        item("add") {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 16.dp)) {
+                Box(
+                    Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(24.dp)).background(C.panel)
+                        .border(2.dp, if (urlFocused) C.accent else C.border, RoundedCornerShape(24.dp)).padding(horizontal = 18.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    if (url.isEmpty()) Text("Añadir tu propia lista M3U: escribe aquí su dirección (http…)", style = T.body.copy(color = C.dim))
+                    BasicTextField(
+                        url, { url = it }, singleLine = true, textStyle = T.title, cursorBrush = SolidColor(C.accent),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { }),
+                        modifier = Modifier.fillMaxWidth().onFocusChanged { urlFocused = it.isFocused }.then(com.supertv.app.ui.components.dpadEscape()),
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                IconButtonTv(Icons.Rounded.Add, "Añadir", onClick = {
+                    if (url.startsWith("http")) { p.addCustomList(url); url = ""; Toast.show("Lista añadida, cargando…"); App.scope.launch { ch.load(true) } }
+                    else Toast.show("La dirección debe empezar por http")
+                })
+            }
         }
     }
 }
