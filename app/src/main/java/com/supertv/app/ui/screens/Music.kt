@@ -76,7 +76,7 @@ fun MusicScreen() {
             Column {
                 SectionTitle("Tus favoritos de música", "mantén OK para quitar")
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(vertical = 8.dp, horizontal = 4.dp)) {
-                    items(favClips, key = { it.id }) { c -> ChannelCard(c, onClick = { Nav.openChannel(favClips, c) }) }
+                    items(favClips, key = { it.id }) { c -> ChannelCard(c, onClick = { Nav.openChannel(App.channels.inCategory(Cat.FAVS_MUSIC), c) }) }
                 }
             }
         }
@@ -84,7 +84,7 @@ fun MusicScreen() {
             Column {
                 SectionTitle("Videoclips en castellano", "${clips.size} canales")
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(vertical = 8.dp, horizontal = 4.dp)) {
-                    items(clips, key = { it.id }) { c -> ChannelCard(c, onClick = { Nav.openChannel(clips, c) }) }
+                    items(clips, key = { it.id }) { c -> ChannelCard(c, onClick = { Nav.openChannelInCategory(c) }) }
                 }
             }
         }
@@ -92,7 +92,7 @@ fun MusicScreen() {
             Column {
                 SectionTitle("Videoclips de todo el mundo", "${world.size} canales")
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(vertical = 8.dp, horizontal = 4.dp)) {
-                    items(world, key = { it.id }) { c -> ChannelCard(c, onClick = { Nav.openChannel(world, c) }) }
+                    items(world, key = { it.id }) { c -> ChannelCard(c, onClick = { Nav.openChannelInCategory(c) }) }
                 }
             }
         }
@@ -134,7 +134,7 @@ fun MusicScreen() {
             Column {
                 SectionTitle("Tu música", "${albums.size} álbumes · ${App.library.songs.size} canciones")
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(vertical = 8.dp, horizontal = 4.dp)) {
-                    items(albums.take(60), key = { it.name + it.artist }) { a ->
+                    items(albums.take(60), key = { "${it.name}|${it.artist}" }) { a ->
                         AlbumCard(a.name, a.artist, a.art, onClick = { Nav.push(Overlay.AlbumDetail(a)) }, size = 128)
                     }
                 }

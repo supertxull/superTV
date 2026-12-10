@@ -78,9 +78,10 @@ fun liveCategories(): List<Pair<String, String>> {
 
 @Composable
 fun LiveScreen() {
-    val cats = liveCategories()
+    // Precalculado: no se rehace con cada pulsación, solo cuando cambian los canales o la categoría.
+    val cats by remember { androidx.compose.runtime.derivedStateOf { liveCategories() } }
     val cat = Nav.liveCategory
-    val list = App.channels.inCategory(cat)
+    val list by remember(cat) { androidx.compose.runtime.derivedStateOf { App.channels.inCategory(cat) } }
     var focusedId by remember { mutableStateOf(Nav.liveFocusId) }
     val focused = list.firstOrNull { it.id == focusedId }
     val restore = remember { FocusRequester() }
@@ -91,10 +92,12 @@ fun LiveScreen() {
     LaunchedEffect(focusedId) {
         val c = focused ?: return@LaunchedEffect
         delay(900)
-        App.player.playChannel(c)
+        App.player.playChannel(c, preview = true)
     }
+    // Al volver de pantalla completa: al canal que se veía o, si ya no está en la lista, al primero.
     LaunchedEffect(Nav.returnFocus, list.size) {
-        if (restoreIndex >= 0 && Nav.returnFocus > 0) {
+        if (Nav.returnFocus > Nav.liveHandledReturn && list.isNotEmpty()) {
+            Nav.liveHandledReturn = Nav.returnFocus
             delay(120); try { restore.requestFocus() } catch (_: Exception) { }
         }
     }
@@ -104,7 +107,7 @@ fun LiveScreen() {
         LazyColumn(Modifier.width(206.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(6.dp)) {
             items(cats, key = { it.first }) { (id, label) ->
                 val sel = id == cat
-                val n = if (id == Cat.FAVS || id == Cat.FAVS_MUSIC || id == Cat.RECENT || id == Cat.ALL || id.startsWith("src:")) null else App.channels.visible().count { it.category == id }
+                val n = if (id == Cat.FAVS || id == Cat.FAVS_MUSIC || id == Cat.RECENT || id == Cat.ALL || id.startsWith("src:")) null else App.channels.countIn(id)
                 TvCard(
                     onClick = {
                         Nav.liveCategory = id
@@ -151,7 +154,7 @@ fun LiveScreen() {
             ) {
                 itemsIndexed(list, key = { _, c -> c.id }) { i, c ->
                     ChannelRow(
-                        c, focusRequester = if (i == restoreIndex) restore else null,
+                        c, focusRequester = if (i == (if (restoreIndex >= 0) restoreIndex else 0)) restore else null,
                         onFocus = { focusedId = c.id; Nav.liveFocusId = c.id },
                         onClick = { Nav.openChannel(list, c) },
                     )

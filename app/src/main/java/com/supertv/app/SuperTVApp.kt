@@ -23,7 +23,10 @@ import java.util.concurrent.TimeUnit
 /** Punto único de acceso a los servicios de la app. */
 object App {
     lateinit var app: SuperTVApp
-    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    /** Un error en una tarea de fondo se registra y se ignora: nunca cierra la app. */
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main + kotlinx.coroutines.CoroutineExceptionHandler { _, e ->
+        android.util.Log.w("superTV", "Error en segundo plano", e)
+    })
     const val UA = "Mozilla/5.0 (Linux; Android 13; H96 Max) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36"
 
     val http: OkHttpClient by lazy {

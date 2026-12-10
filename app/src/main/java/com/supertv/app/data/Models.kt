@@ -95,7 +95,9 @@ object Cat {
 
     fun isAdult(group: String, name: String): Boolean {
         val s = norm("$group $name")
-        return listOf("xxx", "adult", "adulto", "erotic", "+18", "porn").any { s.contains(it) }
+        if (s.contains("adult swim")) return false // dibujos animados, no es contenido para adultos
+        return s.contains("xxx") || s.contains("+18") || s.contains("porn") || s.contains("erotic") ||
+            Regex("\\badult(o|os|a|as|s)?\\b").containsMatchIn(s)
     }
 }
 

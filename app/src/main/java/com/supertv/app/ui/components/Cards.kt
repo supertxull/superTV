@@ -32,8 +32,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import coil.request.videoFrameMillis
-import coil.request.ImageRequest
 import com.supertv.app.App
 import com.supertv.app.data.Channel
 import com.supertv.app.ui.theme.C
@@ -105,11 +103,8 @@ fun PosterCard(
     TvCard(onClick = onClick, onFocus = onFocus, modifier = modifier.width(width.dp).height((width * 1.5f).dp), shape = RoundedCornerShape(12.dp)) { f ->
         Box(Modifier.fillMaxSize().background(C.cardShine))
         Icon(Icons.Rounded.Movie, null, tint = C.border, modifier = Modifier.align(Alignment.Center).size(40.dp))
-        val model: Any? = when {
-            poster != null -> poster
-            videoFrame != null -> ImageRequest.Builder(ctx).data(videoFrame).videoFrameMillis(120_000).crossfade(true).build()
-            else -> null
-        }
+        val thumb = if (poster == null) rememberThumb(videoFrame) else null
+        val model: Any? = poster ?: thumb
         if (model != null) AsyncImage(model, title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         Column(
             Modifier.align(Alignment.BottomStart).fillMaxWidth()

@@ -49,8 +49,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import coil.request.videoFrameMillis
-import coil.request.ImageRequest
 import com.supertv.app.App
 import com.supertv.app.data.MediaFile
 import com.supertv.app.ui.Nav
@@ -202,7 +200,10 @@ private fun MediaGrid(list: List<MediaFile>, onClick: (MediaFile) -> Unit) {
 // ---------------- Ficha de serie ----------------
 @Composable
 fun ShowDetailScreen(o: Overlay.ShowDetail) {
-    val show = App.library.shows.firstOrNull { it.name == o.showName } ?: run { Nav.pop(); return }
+    val show = App.library.shows.firstOrNull { it.name == o.showName } ?: run {
+        LaunchedEffect(Unit) { Nav.pop() }
+        return
+    }
     var season by remember { mutableIntStateOf(show.seasons.first()) }
     val eps = show.episodes.filter { it.season == season }
     val ctx = LocalContext.current
@@ -211,7 +212,7 @@ fun ShowDetailScreen(o: Overlay.ShowDetail) {
     Row(Modifier.fillMaxSize().padding(40.dp)) {
         Column(Modifier.width(240.dp)) {
             Box(Modifier.width(220.dp).height(330.dp).clip(RoundedCornerShape(16.dp)).background(C.panel)) {
-                AsyncImage(show.poster ?: ImageRequest.Builder(ctx).data(show.episodes.first().uri).videoFrameMillis(120_000).build(), show.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                AsyncImage(show.poster ?: com.supertv.app.ui.components.rememberThumb(show.episodes.first().uri), show.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             }
             Spacer(Modifier.height(14.dp))
             Text(show.name, style = T.h1, maxLines = 3)
@@ -234,7 +235,7 @@ fun ShowDetailScreen(o: Overlay.ShowDetail) {
                     TvCard(onClick = { Nav.openLocal(eps, i) }, focusRequester = if (i == 0) first else null, modifier = Modifier.fillMaxWidth().height(84.dp), focusScale = 1.02f, glow = false) { f ->
                         Row(Modifier.fillMaxSize().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.width(120.dp).height(68.dp).clip(RoundedCornerShape(8.dp)).background(C.bg2)) {
-                                AsyncImage(ImageRequest.Builder(ctx).data(e.uri).videoFrameMillis(90_000).build(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                AsyncImage(com.supertv.app.ui.components.rememberThumb(e.uri), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                                 if (f) Icon(Icons.Rounded.PlayArrow, null, tint = C.text, modifier = Modifier.align(Alignment.Center).size(32.dp))
                             }
                             Spacer(Modifier.width(14.dp))

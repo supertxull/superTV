@@ -55,6 +55,11 @@ class PlayerManager(private val ctx: Context) {
     private var attempts: List<Pair<StreamRef, Boolean>> = emptyList()
     private var attempt = 0
     private var watchdog: Job? = null
+    /** La emisión actual llegó a sonar: un fallo después es un corte, no un canal caído. */
+    private var playedOk = false
+    private var retriedSame = false
+    /** superTV está en segundo plano: no arrancar nada que suene. */
+    var inBackground = false
 
     private fun build(isVideo: Boolean): ExoPlayer {
         val rf = DefaultRenderersFactory(ctx).setEnableDecoderFallback(true)
@@ -72,6 +77,7 @@ class PlayerManager(private val ctx: Context) {
                     if (isVideo) videoPlaying = isPlaying else audioPlaying = isPlaying
                     if (isVideo && isPlaying) {
                         error = null; status = ""; watchdog?.cancel()
+                        playedOk = true; retriedSame = false
                         channel?.let { if (App.prefs.isDead(it.id)) App.prefs.setDead(mapOf(it.id to false)) }
                     }
                 }
@@ -92,18 +98,33 @@ class PlayerManager(private val ctx: Context) {
     }
 
     // ---------- TV en directo ----------
-    fun playChannel(c: Channel) {
+    /** preview = vista previa en TV en directo: no cuenta como "reciente". */
+    fun playChannel(c: Channel, preview: Boolean = false) {
+        if (!preview) App.prefs.pushRecent(c.id)
         if (channel?.id == c.id && video.playbackState != Player.STATE_IDLE && error == null) { video.play(); return }
         channel = c; local = null; error = null
-        App.prefs.pushRecent(c.id)
         attempts = c.streams.flatMap { s -> if (forcedType(s.url) == null) listOf(s to true, s to false) else listOf(s to false) }
-        attempt = 0
+        attempt = 0; playedOk = false; retriedSame = false
         startAttempt()
     }
 
-    fun retry() { channel?.let { val c = it; channel = null; playChannel(c) } }
+    fun retry() { channel?.let { val c = it; channel = null; playChannel(c, preview = true) } }
+
+    /** Al pasar a segundo plano: pausa y no deja que el vigilante vuelva a arrancar el canal. */
+    fun pauseVideo() {
+        inBackground = true
+        watchdog?.cancel()
+        saveLocalPosition()
+        video.pause()
+    }
 
     private fun startAttempt() {
+        if (inBackground) return
+        if (!com.supertv.app.data.Net.online()) {
+            watchdog?.cancel(); status = ""
+            error = "Sin conexión a internet. Comprueba el wifi o el router y pulsa OK para reintentar."
+            return
+        }
         val (s, forceHls) = attempts.getOrNull(attempt) ?: run { fail(); return }
         status = if (attempt == 0) "Conectando…" else "Probando otra fuente (${attempt + 1}/${attempts.size})…"
         video.setMediaSource(sourceFor(s, forceHls))
@@ -112,22 +133,26 @@ class PlayerManager(private val ctx: Context) {
         watchdog?.cancel()
         watchdog = App.scope.launch {
             delay(14_000)
-            if (!video.isPlaying && channel != null) { attempt++; startAttempt() }
+            if (!video.isPlaying && channel != null && !inBackground) { attempt++; startAttempt() }
         }
     }
 
     private fun onVideoError(e: PlaybackException) {
         if (local != null) { error = "No se puede reproducir este archivo (${e.errorCodeName})"; return }
         if (channel == null) return
-        attempt++
+        // Se quedó atrás en un directo: volver al momento actual sin cambiar de fuente.
+        if (e.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) { video.seekToDefaultPosition(); video.prepare(); return }
+        // Ya sonaba bien: es un corte puntual, se reintenta la misma fuente una vez.
+        if (playedOk && !retriedSame) { retriedSame = true; startAttempt(); return }
+        attempt++; playedOk = false; retriedSame = false
         if (attempt < attempts.size) startAttempt() else fail()
     }
 
     private fun fail() {
         watchdog?.cancel()
-        error = "Este canal no emite ahora mismo"
         status = ""
-        channel?.let { App.prefs.setDead(mapOf(it.id to true)) }
+        // Solo un aviso: el canal NO se oculta por un fallo puntual (lo decide la comprobación periódica).
+        error = if (com.supertv.app.data.Net.online()) "Este canal no emite ahora mismo. Pulsa OK para reintentar." else "Sin conexión a internet. Pulsa OK para reintentar."
     }
 
     private fun forcedType(url: String): String? {

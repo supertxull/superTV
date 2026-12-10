@@ -37,33 +37,55 @@ class ChannelRepository(private val ctx: Context) {
 
     val byId: Map<String, Channel> get() = channels.associateBy { it.id }
 
-    fun visible(): List<Channel> {
+    // Listas precalculadas: solo se recalculan cuando cambian los canales o las preferencias que las afectan,
+    // no con cada pulsación del mando.
+    private val visibleState = androidx.compose.runtime.derivedStateOf {
         val p = App.prefs
         val open = com.supertv.app.ui.components.Parental.unlocked
-        // Los canales para adultos nunca aparecen fuera de su propia categoría (ni en Inicio, ni en Todos, ni en Buscar).
-        return channels.filter { it.category != Cat.ADULT && it.id !in p.hiddenChannels && !(p.hideDead && p.isDead(it.id)) && !p.isLocked(it.category, open) }
+        val favs = p.favorites
+        // Adultos nunca fuera de su categoría. Un favorito no se oculta nunca por estar "sin señal".
+        channels.filter {
+            it.category != Cat.ADULT && it.id !in p.hiddenChannels &&
+                !(p.hideDead && p.isDead(it.id) && it.id !in favs) && !p.isLocked(it.category, open)
+        }
     }
+    private val byCategoryState = androidx.compose.runtime.derivedStateOf { visibleState.value.groupBy { it.category } }
 
-    private fun readConfig() {
+    fun visible(): List<Channel> = visibleState.value
+
+    fun countIn(cat: String): Int = byCategoryState.value[cat]?.size ?: 0
+
+    private class Config(val sources: List<Source>, val radio: List<Source>, val genres: List<String>)
+
+    private fun readConfig(): Config {
         val txt = if (configFile.exists()) configFile.readText() else ctx.assets.open("sources.json").bufferedReader().readText()
         val o = try { JSONObject(txt) } catch (e: Exception) { JSONObject(ctx.assets.open("sources.json").bufferedReader().readText()) }
         fun parse(key: String): List<Source> {
             val a = o.optJSONArray(key) ?: return emptyList()
-            return (0 until a.length()).map {
-                val s = a.getJSONObject(it)
+            // Una fuente mal escrita en el archivo remoto se ignora en vez de cerrar la app.
+            return (0 until a.length()).mapNotNull { idx -> try {
+                val s = a.getJSONObject(idx)
                 val m = s.optJSONArray("mirrors")
                 Source(s.getString("id"), s.optString("name"), s.optString("short", s.optString("name")), s.getString("url"),
                     s.optString("epg"), s.optInt("priority", 5), s.optBoolean("enabled", true), s.optBoolean("spain", true),
                     if (m == null) emptyList() else (0 until m.length()).map { i -> m.getString(i) }, s.optBoolean("adult", false),
                     s.optString("category").ifBlank { null })
-            }
+            } catch (e: Exception) { null } }
         }
-        val custom = App.prefs.customLists.mapIndexed { i, u -> Source("user$i", "Mi lista ${i + 1}", "Mi lista", u, "", 5, true, true) }
-        sources = (parse("tv") + custom).sortedBy { it.priority }
-        radioSources = parse("radio")
+        // Id estable por dirección (no por posición), para que borrar una lista no descoloque las demás.
+        val custom = App.prefs.customLists.mapIndexed { i, u -> Source("user" + Integer.toHexString(u.hashCode()), "Mi lista ${i + 1}", "Mi lista", u, "", 5, true, true) }
         val g = o.optJSONArray("radioGenres")
-        radioGenres = if (g == null) emptyList() else (0 until g.length()).map { g.getString(it) }
+        return Config((parse("tv") + custom).sortedBy { it.priority }, parse("radio"),
+            if (g == null) emptyList() else (0 until g.length()).mapNotNull { g.optString(it).ifBlank { null } })
     }
+
+    private suspend fun applyConfig() {
+        val c = withContext(Dispatchers.IO) { readConfig() }
+        withContext(Dispatchers.Main) { sources = c.sources; radioSources = c.radio; radioGenres = c.genres }
+    }
+
+    private var pending = false
+    private var pendingForce = false
 
     private suspend fun refreshConfig() {
         try {
@@ -74,17 +96,20 @@ class ChannelRepository(private val ctx: Context) {
     }
 
     suspend fun load(force: Boolean = false) {
-        if (loading) return
+        // Si ya está cargando, se apunta y se repite al terminar (antes se perdía la petición).
+        if (loading) { pending = true; pendingForce = pendingForce || force; return }
         loading = true
         try {
-            withContext(Dispatchers.IO) { readConfig() }
+            applyConfig()
             if (channels.isEmpty()) withContext(Dispatchers.Default) { build(fromCacheOnly = true) }
             refreshConfig()
-            withContext(Dispatchers.IO) { readConfig() }
+            applyConfig()
             withContext(Dispatchers.Default) { build(fromCacheOnly = false, force = force) }
+        } catch (e: Exception) {
         } finally {
             loading = false
         }
+        if (pending) { val f = pendingForce; pending = false; pendingForce = false; load(f) }
     }
 
     private suspend fun fetch(s: Source, cacheOnly: Boolean, force: Boolean): Pair<M3u.Playlist?, SourceStatus> {
@@ -189,6 +214,7 @@ class ChannelRepository(private val ctx: Context) {
             cat == Cat.RECENT -> p.recents.mapNotNull { id -> v.firstOrNull { it.id == id } }
             cat == Cat.ALL -> v
             cat.startsWith("src:") -> v.filter { cat.removePrefix("src:") in it.sources }
+            cat in byCategoryState.value -> byCategoryState.value[cat].orEmpty()
             cat == Cat.ADULT -> if (p.isLocked(Cat.ADULT, com.supertv.app.ui.components.Parental.unlocked)) emptyList()
                 else channels.filter { it.category == Cat.ADULT && it.id !in p.hiddenChannels }
             p.isLocked(cat, com.supertv.app.ui.components.Parental.unlocked) -> emptyList()

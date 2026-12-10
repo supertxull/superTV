@@ -98,7 +98,7 @@ fun SearchScreen() {
             item("none") { Text("Sin resultados para «$q».", style = T.body) }
         if (channels.isNotEmpty()) item("c") {
             Column { SectionTitle("Canales", "${channels.size}")
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(8.dp)) { items(channels, key = { it.id }) { c -> ChannelCard(c, onClick = { Nav.openChannel(channels, c) }) } } }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(8.dp)) { items(channels, key = { it.id }) { c -> ChannelCard(c, onClick = { Nav.openChannelInCategory(c) }) } } }
         }
         if (radios.isNotEmpty() || world.isNotEmpty()) item("r") {
             Column { SectionTitle("Emisoras", "${radios.size + world.size}")
@@ -113,7 +113,7 @@ fun SearchScreen() {
         }
         if (albums.isNotEmpty()) item("a") {
             Column { SectionTitle("Música")
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(8.dp)) { items(albums, key = { it.name + it.artist }) { a -> AlbumCard(a.name, a.artist, a.art, onClick = { Nav.push(Overlay.AlbumDetail(a)) }, size = 120) } } }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(8.dp)) { items(albums, key = { "${it.name}|${it.artist}" }) { a -> AlbumCard(a.name, a.artist, a.art, onClick = { Nav.push(Overlay.AlbumDetail(a)) }, size = 120) } } }
         }
     }
 }

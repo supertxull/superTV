@@ -41,7 +41,8 @@ object RemoteEdit {
                 while (running && !s.isClosed) {
                     try {
                         val c = s.accept()
-                        thread(isDaemon = true) { handle(ctx.applicationContext, c) }
+                        // Cualquier error de una conexión (el móvil cierra, tiempo agotado…) se ignora: nunca cierra la app.
+                        thread(isDaemon = true) { try { handle(ctx.applicationContext, c) } catch (_: Throwable) { } }
                     } catch (_: Exception) { }
                     if (System.currentTimeMillis() > stopAt) stop()
                 }
@@ -100,9 +101,12 @@ object RemoteEdit {
                     val m3u = form["m3u"].orEmpty()
                     var n = ImportResult(0, 0)
                     try {
-                        val replaced = ListsIO.importText(ctx, lists, replace = true)
-                        val added = if (m3u.contains("#EXTINF")) ListsIO.importText(ctx, m3u) else 0
-                        n = ImportResult(replaced, added)
+                        // Los cambios de preferencias se hacen en el hilo principal (son estado de la interfaz).
+                        n = kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.Main) {
+                            val replaced = ListsIO.importText(ctx, lists, replace = true)
+                            val added = if (m3u.contains("#EXTINF")) ListsIO.importText(ctx, m3u) else 0
+                            ImportResult(replaced, added)
+                        }
                     } catch (_: Exception) { }
                     App.scope.launch { App.channels.load(true) }
                     stopAt = System.currentTimeMillis() + 15 * 60_000L
@@ -131,14 +135,11 @@ object RemoteEdit {
 
     private class ImportResult(val lists: Int, val files: Int)
 
-    private fun parse(q: String): Map<String, String> = q.split('&').filter { it.contains('=') }.associate {
-        val k = URLDecoder.decode(it.substringBefore('='), "UTF-8")
-        val v = URLDecoder.decode(it.substringAfter('='), "UTF-8")
-        k to v
-    }.filterKeys { it.isNotEmpty() }.let { m ->
-        // Ignora cuerpos que no son de formulario
-        m
-    }
+    private fun dec(s: String): String = try { URLDecoder.decode(s, "UTF-8") } catch (e: Exception) { s }
+
+    private fun parse(q: String): Map<String, String> = q.split('&').filter { it.contains('=') }
+        .associate { dec(it.substringBefore('=')) to dec(it.substringAfter('=')) }
+        .filterKeys { it.isNotEmpty() }
 
     private fun esc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 

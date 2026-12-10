@@ -38,7 +38,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -122,10 +124,17 @@ fun TvCard(
             }
             .focusable()
             .pointerInput(onClick, onLongClick) { detectTapGestures(onTap = { onClick() }, onLongPress = { onLongClick?.invoke() }) }
-            .then(if (focused && glow) Modifier.shadow(20.dp, shape, ambientColor = C.accent, spotColor = C.accent) else Modifier)
+            // Marca de selección: un halo luminoso alrededor (sin sombra difuminada, que es lenta en la TV Box).
+            .then(if (focused && glow) Modifier.drawBehind {
+                val e = 5.dp.toPx()
+                val outline = shape.createOutline(androidx.compose.ui.geometry.Size(size.width + 2 * e, size.height + 2 * e), layoutDirection, this)
+                translate(-e, -e) {
+                    drawOutline(outline, C.accent.copy(alpha = 0.30f))
+                }
+            } else Modifier)
             .clip(shape)
             .background(if (focused) focusedBg else bg)
-            .border(if (focused) 2.5.dp else 1.dp, if (focused) C.accent else C.border.copy(alpha = 0.45f), shape),
+            .border(if (focused) 3.dp else 1.dp, if (focused) C.accent else C.border.copy(alpha = 0.45f), shape),
     ) { content(focused) }
 }
 

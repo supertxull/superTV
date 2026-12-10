@@ -98,12 +98,27 @@ fun LivePlayerScreen(o: Overlay.Live) {
     val root = remember { FocusRequester() }
     val current = list.getOrNull(idx)
 
+    var okDown by remember { mutableStateOf(false) }
+    var okLong by remember { mutableStateOf(false) }
+
     fun showInfo() { info = true; infoStamp = System.currentTimeMillis() }
     fun go(i: Int) {
         if (list.isEmpty()) return
-        idx = ((i % list.size) + list.size) % list.size
+        // Sin dar la vuelta: al llegar al principio o al final de la lista, se avisa.
+        if (i < 0) { Toast.show("Es el primer canal de la lista"); return }
+        if (i >= list.size) { Toast.show("Es el último canal de la lista"); return }
+        idx = i
         Nav.liveFocusId = list[idx].id
         pm.playChannel(list[idx]); showInfo()
+    }
+    /** Vuelve al canal que se estaba viendo antes (mantener OK). */
+    fun previous() {
+        val id = App.prefs.recents.getOrNull(1) ?: run { Toast.show("Aún no hay canal anterior"); return }
+        val j = list.indexOfFirst { it.id == id }
+        if (j >= 0) { go(j); return }
+        val all = App.channels.visible()
+        val k = all.indexOfFirst { it.id == id }
+        if (k >= 0) { list = all; go(k) } else Toast.show("El canal anterior ya no está disponible")
     }
 
     LaunchedEffect(infoStamp) { delay(5500); info = false }
@@ -126,20 +141,31 @@ fun LivePlayerScreen(o: Overlay.Live) {
         Modifier.fillMaxSize().background(Color.Black)
             .focusRequester(root)
             .onKeyEvent { e ->
-                if (panel || e.type != KeyEventType.KeyDown) return@onKeyEvent false
+                if (panel) return@onKeyEvent false
                 val k = e.nativeKeyEvent
+                // OK: pulsación corta = información / lista de canales (o reintentar si hay error); mantener = canal anterior.
+                if (k.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || k.keyCode == KeyEvent.KEYCODE_ENTER) {
+                    if (e.type == KeyEventType.KeyDown) {
+                        if (k.repeatCount == 0) { okDown = true; okLong = false }
+                        else if (okDown && !okLong && (k.isLongPress || k.repeatCount >= 6)) { okLong = true; previous() }
+                    } else if (e.type == KeyEventType.KeyUp) {
+                        if (okDown && !okLong) { if (pm.error != null) pm.retry() else if (info) panel = true else showInfo() }
+                        okDown = false; okLong = false
+                    }
+                    return@onKeyEvent true
+                }
+                if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
                 if (k.repeatCount > 0 && k.keyCode != KeyEvent.KEYCODE_DPAD_UP && k.keyCode != KeyEvent.KEYCODE_DPAD_DOWN) return@onKeyEvent true
                 digitOf(k.keyCode)?.let { d -> digits = (digits + d).takeLast(4); return@onKeyEvent true }
                 when (k.keyCode) {
                     KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_CHANNEL_DOWN -> { if (k.repeatCount % 4 == 0) go(idx - 1); true }
                     KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_CHANNEL_UP -> { if (k.repeatCount % 4 == 0) go(idx + 1); true }
-                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> { if (info) panel = true else showInfo(); true }
                     KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_GUIDE, KeyEvent.KEYCODE_TV_INPUT -> { panel = true; true }
                     KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_INFO -> { showInfo(); true }
                     KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_BOOKMARK -> {
-                        current?.let { App.prefs.toggleFavorite(it.id); Toast.show(if (it.id in App.prefs.favorites) "★ Añadido a favoritos" else "Quitado de favoritos") }; true
+                        current?.let { App.prefs.toggleFavorite(it.id); Toast.show(com.supertv.app.ui.components.favMsg(it)) }; true
                     }
-                    KeyEvent.KEYCODE_LAST_CHANNEL -> { App.prefs.recents.getOrNull(1)?.let { id -> list.indexOfFirst { it.id == id }.takeIf { it >= 0 }?.let { go(it) } }; true }
+                    KeyEvent.KEYCODE_LAST_CHANNEL -> { previous(); true }
                     else -> false
                 }
             }
@@ -160,7 +186,7 @@ fun LivePlayerScreen(o: Overlay.Live) {
                 Icon(Icons.Rounded.TvOff, null, tint = C.warn, modifier = Modifier.size(42.dp))
                 Spacer(Modifier.height(10.dp))
                 Text(err, style = T.h2)
-                Text("Ya he probado todas sus fuentes. Usa ↑ ↓ para cambiar de canal.", style = T.body)
+                Text("Pulsa OK para reintentar o usa ↑ ↓ para cambiar de canal.", style = T.body)
             }
         }
         if (digits.isNotEmpty()) {
@@ -204,7 +230,7 @@ private fun LiveInfoBar(c: com.supertv.app.data.Channel) {
                     if (next != null) { Spacer(Modifier.height(6.dp)); Text("Después · ${hm.format(Date(next.start))}  ${next.title}", style = T.small, maxLines = 1) }
                 } else Text(c.category, style = T.body)
                 Spacer(Modifier.height(8.dp))
-                Text("↑↓ cambiar canal · ← lista de canales · números para ir directo · MENÚ favorito", style = T.small.copy(color = C.dim, fontSize = 11.sp))
+                Text("↑↓ cambiar canal · ← lista · mantén OK: canal anterior · números: ir directo · MENÚ: favorito", style = T.small.copy(color = C.dim, fontSize = 11.sp))
             }
             Text(hm.format(Date(Ticker.now)), style = T.h1.copy(fontFamily = Display))
         }

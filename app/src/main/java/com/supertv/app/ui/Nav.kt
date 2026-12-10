@@ -50,6 +50,8 @@ object Nav {
     var radioCategory by mutableStateOf<String?>(null)
     /** Se activa al cerrar una capa para que la pantalla de debajo recupere el foco. */
     var returnFocus by mutableStateOf(0)
+    /** Último returnFocus que ya atendió TV en directo (para no robar el foco al entrar desde el menú). */
+    var liveHandledReturn = 0
 
     val top: Overlay? get() = stack.lastOrNull()
 
@@ -68,6 +70,9 @@ object Nav {
         liveFocusId = c.id
         push(Overlay.Live(list.ifEmpty { listOf(c) }, c.id))
     }
+
+    /** Abre el canal y, en pantalla completa, ↑↓ recorre toda su categoría (no solo la fila desde la que se abrió). */
+    fun openChannelInCategory(c: Channel) = openChannel(App.channels.inCategory(c.category), c)
 
     fun openLocal(list: List<MediaFile>, index: Int) {
         App.player.playLocal(list, index)

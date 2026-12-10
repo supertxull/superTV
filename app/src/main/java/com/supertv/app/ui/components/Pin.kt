@@ -1,9 +1,13 @@
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+
 package com.supertv.app.ui.components
 
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -90,10 +94,16 @@ fun PinDialog() {
         if (pin.length == 4) { delay(150); val p = pin; pin = ""; r.onOk(p) }
     }
     BackHandler { Parental.request = null }
+    // Al cerrarse el diálogo, la pantalla de debajo recupera el foco.
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { com.supertv.app.ui.Nav.returnFocus++ } }
     fun press(d: String) { if (pin.length < 4) pin += d }
 
     Box(
-        Modifier.fillMaxSize().background(C.scrim).onPreviewKeyEvent { e ->
+        // El foco no puede salir del teclado del PIN hacia las tarjetas de detrás.
+        Modifier.fillMaxSize().background(C.scrim)
+            .focusProperties { exit = { androidx.compose.ui.focus.FocusRequester.Cancel } }
+            .focusGroup()
+            .onPreviewKeyEvent { e ->
             val c = e.nativeKeyEvent.keyCode
             if (e.type == KeyEventType.KeyDown) {
                 when (c) {

@@ -55,6 +55,7 @@ import com.supertv.app.ui.components.Ticker
 import com.supertv.app.ui.components.fmtTime
 import com.supertv.app.ui.theme.C
 import com.supertv.app.ui.theme.T
+import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -64,7 +65,7 @@ data class Hero(val title: String, val kicker: String, val text: String, val ima
 val hm = SimpleDateFormat("HH:mm", Locale("es", "ES"))
 
 fun heroFor(c: Channel): Hero {
-    val (now, next) = App.epg.nowNext(c, Ticker.now)
+    val (now, next) = App.epg.nowNext(c, System.currentTimeMillis())
     val text = buildString {
         if (now != null) append("Ahora: ${now.title} (hasta ${hm.format(Date(now.stop))})")
         if (next != null) append("\nDespués: ${next.title} a las ${hm.format(Date(next.start))}")
@@ -77,7 +78,10 @@ fun heroFor(c: Channel): Hero {
 
 @Composable
 fun HomeScreen() {
-    var hero by remember { mutableStateOf<Hero?>(null) }
+    // El estado de la portada se lee solo dentro de HeroSlot: al mover el foco no se redibujan las filas.
+    val heroState = remember { mutableStateOf<Hero?>(null) }
+    @Suppress("UNUSED_VALUE", "ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    var hero by heroState // solo se escribe aquí; se lee dentro de HeroSlot
     val ch = App.channels.visible()
     val p = App.prefs
     val lib = App.library
@@ -85,9 +89,7 @@ fun HomeScreen() {
     Column(Modifier.fillMaxSize()) {
         // Sin mensaje de bienvenida: si no hay nada enfocado, se muestra el último canal visto (o el primero de la TDT).
         val featured = p.recents.firstNotNullOfOrNull { id -> ch.firstOrNull { it.id == id } } ?: ch.firstOrNull()
-        val shown = hero ?: featured?.let { heroFor(it) }
-        if (shown != null) HeroArea(shown)
-        else Box(Modifier.fillMaxWidth().height(196.dp))
+        HeroSlot(heroState, featured)
         if (ch.isEmpty() && App.channels.loading) {
             Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = C.accent) }
         }
@@ -101,6 +103,8 @@ fun HomeScreen() {
                 Column {
                     SectionTitle("Seguir viendo")
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(vertical = 8.dp, horizontal = 4.dp)) {
+                        // Primero el último canal visto, luego lo que dejaste a medias del disco y después el resto.
+                        items(recents.take(1), key = { "c" + it.id }) { c -> ChannelCard(c, onClick = { Nav.openChannelInCategory(c) }, onFocus = { hero = heroFor(c) }) }
                         items(resume, key = { "r" + it.uri }) { r ->
                             val f = findLocal(r.uri)
                             PosterCard(
@@ -110,7 +114,7 @@ fun HomeScreen() {
                                 onClick = { f?.let { openLocalFile(it) } },
                             )
                         }
-                        items(recents, key = { "c" + it.id }) { c -> ChannelCard(c, onClick = { Nav.openChannel(recents, c) }, onFocus = { hero = heroFor(c) }) }
+                        items(recents.drop(1), key = { "c" + it.id }) { c -> ChannelCard(c, onClick = { Nav.openChannelInCategory(c) }, onFocus = { hero = heroFor(c) }) }
                     }
                 }
             }
@@ -162,7 +166,9 @@ private fun androidx.compose.foundation.lazy.LazyListScope.channelRow(title: Str
         Column {
             SectionTitle(title, "${list.size}")
             LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(vertical = 8.dp, horizontal = 4.dp)) {
-                items(list, key = { it.id }) { c -> ChannelCard(c, onClick = { Nav.openChannel(list, c) }, onFocus = { onHero(heroFor(c)) }) }
+                items(list, key = { it.id }) { c -> ChannelCard(c, onClick = {
+                    if (title == "Tus favoritos") Nav.openChannel(App.channels.inCategory(Cat.FAVS), c) else Nav.openChannelInCategory(c)
+                }, onFocus = { onHero(heroFor(c)) }) }
             }
         }
     }
@@ -179,6 +185,19 @@ fun openLocalFile(f: MediaFile) {
         val eps = l.shows.firstOrNull { it.name == f.show }?.episodes ?: listOf(f)
         Nav.openLocal(eps, eps.indexOfFirst { it.key == f.key }.coerceAtLeast(0))
     } else Nav.openLocal(listOf(f), 0)
+}
+
+/** Portada con un pequeño retardo: si pasas rápido por varias tarjetas, solo cambia cuando te detienes. */
+@Composable
+private fun HeroSlot(state: androidx.compose.runtime.State<Hero?>, featured: Channel?) {
+    var shown by remember { mutableStateOf<Hero?>(null) }
+    val target = state.value
+    androidx.compose.runtime.LaunchedEffect(target, featured?.id) {
+        if (target != null && shown != null) delay(280)
+        shown = target ?: featured?.let { heroFor(it) }
+    }
+    val h = shown
+    if (h != null) HeroArea(h) else Box(Modifier.fillMaxWidth().height(196.dp))
 }
 
 @Composable

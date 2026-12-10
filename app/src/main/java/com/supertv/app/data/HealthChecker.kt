@@ -28,14 +28,20 @@ class HealthChecker(ctx: Context) {
 
     suspend fun checkAll(channels: List<Channel>) = coroutineScope {
         if (running) return@coroutineScope
+        // Sin internet no se comprueba nada: si no, todos los canales parecerían caídos.
+        if (!Net.online()) return@coroutineScope
         running = true
         val done = AtomicInteger(0)
         progress = 0 to channels.size
-        val sem = Semaphore(16)
+        // Suave: pocas conexiones a la vez y en pausa mientras se ve la tele.
+        val sem = Semaphore(4)
+        var aborted = false
         val results = channels.map { c ->
             async(Dispatchers.IO) {
                 sem.withPermit {
-                    val ok = c.streams.take(3).any { alive(it) }
+                    while (App.player.videoPlaying) kotlinx.coroutines.delay(5_000)
+                    if (!Net.online()) aborted = true
+                    val ok = aborted || c.streams.any { alive(it) }
                     val n = done.incrementAndGet()
                     if (n % 10 == 0) withContext(Dispatchers.Main) { progress = n to channels.size }
                     c.id to !ok
@@ -43,8 +49,11 @@ class HealthChecker(ctx: Context) {
             }
         }.awaitAll().toMap()
         withContext(Dispatchers.Main) {
-            App.prefs.setDead(results, replace = true)
-            App.prefs.lastHealthCheck = System.currentTimeMillis()
+            // Si se cayó internet a mitad, no se guarda nada (se repetirá en otro momento).
+            if (!aborted) {
+                App.prefs.setDead(results, replace = true)
+                App.prefs.lastHealthCheck = System.currentTimeMillis()
+            }
             progress = channels.size to channels.size
             running = false
         }

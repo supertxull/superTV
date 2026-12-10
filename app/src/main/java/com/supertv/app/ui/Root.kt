@@ -69,6 +69,7 @@ import com.supertv.app.ui.theme.Display
 import com.supertv.app.ui.theme.Inter
 import com.supertv.app.ui.theme.T
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -84,15 +85,22 @@ fun Root(finish: () -> Unit) {
 
     LaunchedEffect(Unit) {
         // Arranque: listas (primero caché, luego red), radio, guía, comprobación de canales y actualizaciones.
+        // "Abrir el último canal": en cuanto están los canales guardados (sin esperar a internet), y respetando el PIN.
+        if (App.prefs.startLast) App.prefs.lastChannel?.let { id ->
+            App.scope.launch {
+                kotlinx.coroutines.withTimeoutOrNull(25_000) {
+                    androidx.compose.runtime.snapshotFlow { App.channels.visible().isNotEmpty() }.first { it }
+                }
+                App.channels.visible().firstOrNull { it.id == id }?.let { c -> if (Nav.top == null) Nav.openChannelInCategory(c) }
+            }
+        }
         App.scope.launch {
             App.channels.load()
             launch { App.radio.load() }
-            if (App.prefs.startLast) App.prefs.lastChannel?.let { id ->
-                App.channels.byId[id]?.let { c -> Nav.openChannel(App.channels.visible(), c) }
-            }
             launch { App.epg.load(App.channels.epgUrls, App.channels.channels) }
             if (System.currentTimeMillis() - App.prefs.lastHealthCheck > 48 * 3600_000L) {
-                delay(20_000); App.health.checkAll(App.channels.channels)
+                // Espera unos minutos para no cargar la red justo al encender.
+                delay(180_000); App.health.checkAll(App.channels.channels)
             }
         }
         App.scope.launch { App.library.scan() }
@@ -109,7 +117,10 @@ fun Root(finish: () -> Unit) {
         if (top !is Overlay.Live && top !is Overlay.Local && Nav.tab != Tab.LIVE) App.player.stopVideo()
     }
     LaunchedEffect(Nav.returnFocus) {
-        if (Nav.returnFocus > 0 && Nav.top == null) { delay(150); if (Nav.tab != Tab.LIVE) focusTab() }
+        if (Nav.returnFocus > 0 && Nav.top == null && com.supertv.app.ui.components.Parental.request == null) {
+            delay(150)
+            if (Nav.tab != Tab.LIVE) { Nav.liveHandledReturn = Nav.returnFocus; focusTab() }
+        }
     }
     LaunchedEffect(Unit) { delay(300); focusTab() }
 
@@ -178,7 +189,6 @@ private fun TopBar() {
                 val compact = t == Tab.SEARCH || t == Tab.SETTINGS
                 TvCard(
                     onClick = { Nav.tab = t },
-                    onFocus = { if (Nav.tab != t) Nav.tab = t },
                     focusRequester = tabFocus[t],
                     shape = RoundedCornerShape(20.dp), focusScale = 1.04f, glow = false,
                     bg = if (selected) C.raised else C.bg.copy(alpha = 0f), focusedBg = C.text,

@@ -91,7 +91,9 @@ suspend fun loadApps(ctx: Context): List<AppEntry> = withContext(Dispatchers.IO)
 fun launchApp(ctx: Context, pkg: String) {
     val pm = ctx.packageManager
     val i = pm.getLeanbackLaunchIntentForPackage(pkg) ?: pm.getLaunchIntentForPackage(pkg)
-    if (i != null) ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) else Toast.show("No se puede abrir esta app")
+    try {
+        if (i != null) ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) else Toast.show("No se puede abrir esta app")
+    } catch (e: Exception) { Toast.show("No se puede abrir esta app") }
 }
 
 private val suggestions = listOf(

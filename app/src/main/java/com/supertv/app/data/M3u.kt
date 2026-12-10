@@ -57,7 +57,8 @@ object M3u {
                             url = url.substringBefore('|')
                             extra.split('&').forEach { kv ->
                                 val k = kv.substringBefore('=').lowercase()
-                                val v = java.net.URLDecoder.decode(kv.substringAfter('=', ""), "UTF-8")
+                                val raw = kv.substringAfter('=', "")
+                                val v = try { java.net.URLDecoder.decode(raw, "UTF-8") } catch (e: Exception) { raw }
                                 if (k == "user-agent") u = v
                                 if (k == "referer" || k == "referrer") r = v
                             }

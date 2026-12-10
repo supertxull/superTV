@@ -130,7 +130,10 @@ fun SettingsScreen() {
                 "Comprobar ahora qué canales funcionan",
                 if (h.running) "Comprobando ${h.progress.first} de ${h.progress.second}…"
                 else "Última comprobación: " + (if (p.lastHealthCheck > 0) df.format(Date(p.lastHealthCheck)) else "nunca") + " · ${p.dead.count { it.value }} sin señal",
-                null, onClick = { if (!h.running) App.scope.launch { h.checkAll(ch.channels) } },
+                null, onClick = {
+                    if (!com.supertv.app.data.Net.online()) Toast.show("Sin conexión a internet: no se pueden comprobar los canales")
+                    else if (!h.running) App.scope.launch { h.checkAll(ch.channels) }
+                },
             )
         }
         item("h2") { SettingRow("Ocultar canales sin señal", "Se vuelven a mostrar solos si recuperan la emisión", p.hideDead, onClick = { p.changeHideDead(!p.hideDead) }) }

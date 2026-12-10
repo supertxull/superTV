@@ -38,7 +38,9 @@ object ListsIO {
         val urls = ArrayList<String>()
         if (text.contains("#EXTINF")) {
             // Puede ser un archivo de canales M3U (o un export que incluye listas locales).
-            val head = text.substringBefore("#EXTM3U").substringBefore("#--- ")
+            // Solo lo que va ANTES de la cabecera #EXTM3U son direcciones de listas; sin cabecera, ninguna
+            // (si no, las direcciones de cada canal se tomarían por listas).
+            val head = if ("#EXTM3U" in text) text.substringBefore("#EXTM3U").substringBefore("#--- ") else text.substringBefore("#--- ").let { if ("#--- " in text) it else "" }
             head.lineSequence().map { it.trim() }.filter { it.startsWith("http", true) }.forEach { urls += it }
             val m3uParts = if (text.contains("#--- ")) text.split("#--- ").drop(1).map { it.substringAfter('\n') } else listOf(text.substring(text.indexOf("#EXTM3U").coerceAtLeast(0)))
             m3uParts.filter { it.contains("#EXTINF") }.forEachIndexed { i, part ->

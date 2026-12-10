@@ -9,6 +9,18 @@ import java.io.InputStream
 import java.util.zip.GZIPInputStream
 
 object Net {
+    /** ¿Hay conexión a internet de verdad (red validada)? */
+    fun online(): Boolean = try {
+        val cm = App.app.getSystemService(android.net.ConnectivityManager::class.java)
+        if (android.os.Build.VERSION.SDK_INT >= 23) {
+            val caps = cm.getNetworkCapabilities(cm.activeNetwork)
+            caps != null && caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        } else {
+            @Suppress("DEPRECATION") cm.activeNetworkInfo?.isConnected == true
+        }
+    } catch (e: Exception) { true }
+
     suspend fun text(url: String): String = withContext(Dispatchers.IO) {
         if (url.startsWith("file:")) return@withContext java.io.File(android.net.Uri.parse(url).path!!).readText()
         App.http.newCall(Request.Builder().url(url).build()).execute().use { r ->
