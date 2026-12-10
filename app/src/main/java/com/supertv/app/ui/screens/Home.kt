@@ -83,12 +83,11 @@ fun HomeScreen() {
     val lib = App.library
 
     Column(Modifier.fillMaxSize()) {
-        HeroArea(hero ?: Hero(
-            "Bienvenida a superTV", "TV · PLATAFORMAS · RADIO · TU DISCO",
-            if (ch.isEmpty()) "Preparando tus canales por primera vez… Esto solo tarda unos segundos." else
-                "${ch.size} canales en castellano, ${App.radio.stations.size} emisoras de radio y todo tu disco duro en un mismo sitio.\nMuévete con las flechas del mando y pulsa OK.",
-            null, false,
-        ))
+        // Sin mensaje de bienvenida: si no hay nada enfocado, se muestra el último canal visto (o el primero de la TDT).
+        val featured = p.recents.firstNotNullOfOrNull { id -> ch.firstOrNull { it.id == id } } ?: ch.firstOrNull()
+        val shown = hero ?: featured?.let { heroFor(it) }
+        if (shown != null) HeroArea(shown)
+        else Box(Modifier.fillMaxWidth().height(196.dp))
         if (ch.isEmpty() && App.channels.loading) {
             Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = C.accent) }
         }
