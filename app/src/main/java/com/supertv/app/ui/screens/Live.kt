@@ -209,7 +209,7 @@ fun ChannelRow(c: Channel, onClick: () -> Unit, onFocus: () -> Unit, focusReques
     val fav = c.id in App.prefs.favorites
     TvCard(
         onClick = onClick, onFocus = onFocus, focusRequester = focusRequester,
-        onLongClick = { App.prefs.toggleFavorite(c.id); Toast.show(favMsg(c)) },
+        onLongClick = { App.prefs.toggleFavorite(c.id); Toast.show(com.supertv.app.ui.components.favMsg(c)) },
         modifier = Modifier.fillMaxWidth().height(58.dp), shape = RoundedCornerShape(12.dp), focusScale = 1.03f, glow = false,
         bg = if (playing) C.accentDeep else C.panel,
     ) { f ->
