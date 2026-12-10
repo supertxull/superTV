@@ -36,6 +36,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -137,7 +140,14 @@ fun LiveScreen() {
                         else -> "Prueba con otra categoría."
                     },
                 )
-            } else LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(5.dp), contentPadding = PaddingValues(6.dp)) {
+            } else LazyColumn(
+                state = listState, verticalArrangement = Arrangement.spacedBy(5.dp), contentPadding = PaddingValues(6.dp),
+                // En el primer canal, ↑ no sale al menú superior: para subir hay que pasar por las categorías.
+                modifier = Modifier.onPreviewKeyEvent { e ->
+                    e.type == KeyEventType.KeyDown && e.nativeKeyEvent.keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP &&
+                        list.indexOfFirst { it.id == focusedId } == 0
+                },
+            ) {
                 itemsIndexed(list, key = { _, c -> c.id }) { i, c ->
                     ChannelRow(
                         c, focusRequester = if (i == restoreIndex) restore else null,

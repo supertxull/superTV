@@ -28,8 +28,8 @@ enum class Tab(val label: String, val icon: ImageVector) {
     MUSIC("Música", Icons.Rounded.MusicVideo),
     RADIO("Radio", Icons.Rounded.Radio),
     LIBRARY("Mi disco", Icons.Rounded.Usb),
-    SEARCH("Buscar", Icons.Rounded.Search),
     SETTINGS("Ajustes", Icons.Rounded.Settings),
+    SEARCH("Buscar", Icons.Rounded.Search),
 }
 
 sealed class Overlay {

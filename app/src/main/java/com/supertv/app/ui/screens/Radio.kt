@@ -15,7 +15,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -101,11 +104,18 @@ fun RadioScreen() {
                 )
                 else -> Column {
                     Text("${list.size} emisoras · OK para escuchar · mantén OK para favorita", style = T.small.copy(color = C.dim), modifier = Modifier.padding(start = 6.dp, bottom = 6.dp))
+                    val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+                    var focusedIdx by remember { mutableStateOf(-1) }
                     LazyVerticalGrid(
-                        GridCells.Adaptive(132.dp), contentPadding = PaddingValues(start = 6.dp, end = 6.dp, top = 6.dp, bottom = 40.dp),
+                        GridCells.Adaptive(132.dp), state = gridState,
+                        modifier = Modifier.onPreviewKeyEvent { e ->
+                            e.type == KeyEventType.KeyDown && e.nativeKeyEvent.keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP &&
+                                gridState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == focusedIdx }?.row == 0
+                        },
+                        contentPadding = PaddingValues(start = 6.dp, end = 6.dp, top = 6.dp, bottom = 40.dp),
                         horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        items(list, key = { it.id }) { r -> RadioCard(r, onClick = { App.player.playRadio(r) }) }
+                        itemsIndexed(list, key = { _, r -> r.id }) { i, r -> RadioCard(r, onClick = { App.player.playRadio(r) }, onFocus = { focusedIdx = i }) }
                     }
                 }
             }
