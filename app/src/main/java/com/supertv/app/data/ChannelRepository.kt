@@ -174,7 +174,9 @@ class ChannelRepository(private val ctx: Context) {
     }
 
     /** Canales de música que solo vienen de listas internacionales (no en castellano). */
-    fun isWorldOnly(c: Channel): Boolean = c.streams.all { s -> sources.firstOrNull { it.id == s.sourceId }?.spain == false }
+    fun isWorldOnly(c: Channel): Boolean = c.streams.all { s ->
+        sources.firstOrNull { it.id == s.sourceId }?.let { it.category == Cat.MUSIC && !it.spain } == true
+    }
 
     fun sourceName(id: String): String = sources.firstOrNull { it.id == id }?.short ?: id
 
